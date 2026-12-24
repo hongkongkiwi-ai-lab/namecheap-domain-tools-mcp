@@ -1,0 +1,17 @@
+[package]
+name = "namecheap-domain-tools-mcp"
+version = "0.1.0"
+edition = "2024"
+description = "Fast Rust stdio MCP server for Namecheap domains, safe merge-write DNS, email forwarding, pricing, and account tools."
+license = "MIT"
+
+[dependencies]
+roxmltree = "0.20"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
