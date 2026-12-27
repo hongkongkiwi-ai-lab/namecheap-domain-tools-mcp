@@ -20,13 +20,83 @@ use crate::namecheap::NamecheapClient;
 use crate::proxy::ProxyConfig;
 use crate::tools::{dispatch_tool, tool_definitions};
 
+const MAX_STDIO_LINE_BYTES: usize = 2 * 1024 * 1024; // 2 MiB
+
+#[derive(Debug, PartialEq, Eq)]
+enum BoundedLine {
+    Eof,
+    Line(String),
+    TooLarge,
+}
+
+fn read_bounded_line<R: BufRead>(reader: &mut R, max_bytes: usize) -> io::Result<BoundedLine> {
+    let mut buf = Vec::new();
+    let mut too_large = false;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            if too_large {
+                return Ok(BoundedLine::TooLarge);
+            }
+            if buf.is_empty() {
+                return Ok(BoundedLine::Eof);
+            }
+            let line = String::from_utf8(buf)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+            return Ok(BoundedLine::Line(line));
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            let chunk = &available[..pos];
+            if !too_large && buf.len() + chunk.len() <= max_bytes {
+                buf.extend_from_slice(chunk);
+            } else {
+                too_large = true;
+            }
+            reader.consume(pos + 1);
+            if too_large {
+                return Ok(BoundedLine::TooLarge);
+            }
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            let line = String::from_utf8(buf)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+            return Ok(BoundedLine::Line(line));
+        } else {
+            let len = available.len();
+            if !too_large && buf.len() + len <= max_bytes {
+                buf.extend_from_slice(available);
+            } else {
+                too_large = true;
+                buf.clear();
+            }
+            reader.consume(len);
+        }
+    }
+}
+
 fn run_stdio(client: &NamecheapClient) {
     let stdin = io::stdin();
+    let mut reader = stdin.lock();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
 
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
+    loop {
+        let line = match read_bounded_line(&mut reader, MAX_STDIO_LINE_BYTES) {
+            Ok(BoundedLine::Eof) => break,
+            Ok(BoundedLine::TooLarge) => {
+                let err = json!({
+                    "jsonrpc": "2.0",
+                    "id": null,
+                    "error": { "code": -32600, "message": "Request line too large" }
+                });
+                let _ = writeln!(out, "{err}");
+                let _ = out.flush();
+                continue;
+            }
+            Ok(BoundedLine::Line(l)) => l,
+            Err(_) => break,
+        };
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -94,8 +164,14 @@ fn main() -> ExitCode {
             host,
             port,
             api_key,
+            allow_unauthenticated,
         } => {
-            let server_cfg = match HttpServerConfig::from_env_and_cli(host, port, api_key) {
+            let server_cfg = match HttpServerConfig::from_env_and_cli(
+                host,
+                port,
+                api_key,
+                allow_unauthenticated,
+            ) {
                 Ok(c) => c,
                 Err(e) => {
                     eprintln!("Error: {e}");
@@ -116,8 +192,8 @@ fn main() -> ExitCode {
         }
         Command::Call { tool, args } => match futures_executor::block_on(dispatch_tool(&client, &tool, &args)) {
             Ok(data) => {
-                let pretty = serde_json::to_string_pretty(&data)
-                    .unwrap_or_else(|_| data.to_string());
+                let pretty =
+                    serde_json::to_string_pretty(&data).unwrap_or_else(|_| data.to_string());
                 println!("{pretty}");
                 ExitCode::SUCCESS
             }
@@ -138,7 +214,9 @@ mod tests {
     use serde_json::json;
 
     use crate::mcp::handle_message;
-    use crate::namecheap::{DomainParts, HttpResponse, HttpTransport, NamecheapClient, split_domain};
+    use crate::namecheap::{
+        DomainParts, HttpResponse, HttpTransport, NamecheapClient, split_domain,
+    };
     use crate::tools::{DnsRecord, dispatch_tool, filter_deleted_dns_records, merge_dns_records};
 
     #[derive(Clone, Default)]
@@ -186,15 +264,27 @@ mod tests {
     fn split_domain_handles_standard_and_multipart_tlds() {
         assert_eq!(
             split_domain("Example.COM.").unwrap(),
-            DomainParts { domain: "example.com".into(), sld: "example".into(), tld: "com".into() }
+            DomainParts {
+                domain: "example.com".into(),
+                sld: "example".into(),
+                tld: "com".into()
+            }
         );
         assert_eq!(
             split_domain("foo.co.uk").unwrap(),
-            DomainParts { domain: "foo.co.uk".into(), sld: "foo".into(), tld: "co.uk".into() }
+            DomainParts {
+                domain: "foo.co.uk".into(),
+                sld: "foo".into(),
+                tld: "co.uk".into()
+            }
         );
         assert_eq!(
             split_domain("shop.com.hk").unwrap(),
-            DomainParts { domain: "shop.com.hk".into(), sld: "shop".into(), tld: "com.hk".into() }
+            DomainParts {
+                domain: "shop.com.hk".into(),
+                sld: "shop".into(),
+                tld: "com.hk".into()
+            }
         );
         assert!(split_domain("localhost").is_err());
     }
@@ -226,7 +316,8 @@ mod tests {
                         status: 200,
                         body: r#"<ApiResponse Status="OK"><Errors /><CommandResponse>
                             <DomainDNSSetHostsResult Domain="example.com" IsSuccess="true" />
-                        </CommandResponse></ApiResponse>"#.into(),
+                        </CommandResponse></ApiResponse>"#
+                            .into(),
                     }
                 }
             }),
@@ -300,7 +391,8 @@ mod tests {
         .unwrap();
         assert_eq!(merged.len(), 3);
 
-        let (kept, removed) = filter_deleted_dns_records(&existing, &[json!({ "name": "www", "type": "CNAME" })]);
+        let (kept, removed) =
+            filter_deleted_dns_records(&existing, &[json!({ "name": "www", "type": "CNAME" })]);
         assert_eq!(removed.len(), 1);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].host_id.as_deref(), Some("1"));
@@ -313,9 +405,19 @@ mod tests {
             handler: Box::new(|_| unreachable!()),
         };
         let client = NamecheapClient::new(base_env(), Box::new(transport));
-        let err = futures_executor::block_on(dispatch_tool(&client, "domains", &json!({ "action": "register", "domain": "new.com" }))).unwrap_err();
+        let err = futures_executor::block_on(dispatch_tool(
+            &client,
+            "domains",
+            &json!({ "action": "register", "domain": "new.com" }),
+        ))
+        .unwrap_err();
         assert!(err.contains("disabled for safety"));
-        let err = futures_executor::block_on(dispatch_tool(&client, "domains", &json!({ "action": "renew", "domain": "new.com" }))).unwrap_err();
+        let err = futures_executor::block_on(dispatch_tool(
+            &client,
+            "domains",
+            &json!({ "action": "renew", "domain": "new.com" }),
+        ))
+        .unwrap_err();
         assert!(err.contains("disabled for safety"));
     }
 
@@ -324,15 +426,20 @@ mod tests {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let transport = MockTransport {
             calls: calls.clone(),
-            handler: Box::new(|_| HttpResponse {
+            handler: Box::new(|_| {
+                HttpResponse {
                 status: 200,
                 body: r#"<ApiResponse Status="OK"><Errors /><CommandResponse>
                     <UserGetBalancesResult Currency="USD" AvailableBalance="42.50" AccountBalance="42.50" />
                 </CommandResponse></ApiResponse>"#.into(),
+            }
             }),
         };
         let mut env = base_env();
-        env.insert("NAMECHEAP_PROXY_URL".into(), "https://proxy.example.net/namecheap".into());
+        env.insert(
+            "NAMECHEAP_PROXY_URL".into(),
+            "https://proxy.example.net/namecheap".into(),
+        );
         env.insert("NAMECHEAP_PROXY_TOKEN".into(), "tok-123".into());
         let client = NamecheapClient::new(env, Box::new(transport));
 
@@ -341,10 +448,12 @@ mod tests {
 
         let recorded = calls.lock().unwrap();
         assert_eq!(recorded[0].url, "https://proxy.example.net/namecheap");
-        assert!(recorded[0]
-            .headers
-            .iter()
-            .any(|(k, v)| k == "Authorization" && v == "Bearer tok-123"));
+        assert!(
+            recorded[0]
+                .headers
+                .iter()
+                .any(|(k, v)| k == "Authorization" && v == "Bearer tok-123")
+        );
     }
 
     #[test]
@@ -361,16 +470,26 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(init["result"]["protocolVersion"], json!("2025-03-26"));
-        assert_eq!(init["result"]["serverInfo"]["name"], json!("namecheap-domain-tools-mcp"));
+        assert_eq!(
+            init["result"]["serverInfo"]["name"],
+            json!("namecheap-domain-tools-mcp")
+        );
 
-        let list = futures_executor::block_on(handle_message(&client, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }))).unwrap();
+        let list = futures_executor::block_on(handle_message(
+            &client,
+            &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
+        ))
+        .unwrap();
         let names: Vec<&str> = list["result"]["tools"]
             .as_array()
             .unwrap()
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names, vec!["domains", "dns", "security", "transfers", "account"]);
+        assert_eq!(
+            names,
+            vec!["domains", "dns", "security", "transfers", "account"]
+        );
 
         let err = futures_executor::block_on(handle_message(
             &client,
@@ -378,10 +497,12 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(err["result"]["isError"], json!(true));
-        assert!(err["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("Missing Namecheap credentials"));
+        assert!(
+            err["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("Missing Namecheap credentials")
+        );
     }
 
     #[test]
@@ -407,8 +528,14 @@ mod tests {
         ))
         .unwrap();
         let ro_tools = ro_list["result"]["tools"].as_array().unwrap();
-        let ro_names: Vec<&str> = ro_tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(ro_names, vec!["domains", "dns", "security", "transfers", "account"]);
+        let ro_names: Vec<&str> = ro_tools
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ro_names,
+            vec!["domains", "dns", "security", "transfers", "account"]
+        );
         for t in ro_tools {
             assert_eq!(t["annotations"]["readOnlyHint"], json!(true));
             assert_eq!(t["annotations"]["destructiveHint"], json!(false));
@@ -446,8 +573,14 @@ mod tests {
             handler: Box::new(|_| unreachable!()),
         };
         let mut env = base_env();
-        env.insert("NAMECHEAP_ENABLED_FEATURES".into(), "dns_audit,account".into());
-        env.insert("NAMECHEAP_DISABLED_ACTIONS".into(), "account.address_*".into());
+        env.insert(
+            "NAMECHEAP_ENABLED_FEATURES".into(),
+            "dns_audit,account".into(),
+        );
+        env.insert(
+            "NAMECHEAP_DISABLED_ACTIONS".into(),
+            "account.address_*".into(),
+        );
         let client = NamecheapClient::new(env, Box::new(transport));
         let list = futures_executor::block_on(handle_message(
             &client,
@@ -483,8 +616,14 @@ mod tests {
             handler: Box::new(|_| unreachable!()),
         };
         let mut env = base_env();
-        env.insert("NAMECHEAP_ALLOWED_DOMAINS".into(), "*.staging.example.com,dev.io".into());
-        env.insert("NAMECHEAP_PROTECTED_DOMAINS".into(), "prod.staging.example.com".into());
+        env.insert(
+            "NAMECHEAP_ALLOWED_DOMAINS".into(),
+            "*.staging.example.com,dev.io".into(),
+        );
+        env.insert(
+            "NAMECHEAP_PROTECTED_DOMAINS".into(),
+            "prod.staging.example.com".into(),
+        );
         let client = NamecheapClient::new(env, Box::new(transport));
 
         let err1 = futures_executor::block_on(dispatch_tool(
@@ -509,7 +648,8 @@ mod tests {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let transport = MockTransport {
             calls: calls.clone(),
-            handler: Box::new(|_| HttpResponse {
+            handler: Box::new(|_| {
+                HttpResponse {
                 status: 200,
                 body: r#"<ApiResponse Status="OK"><Errors/><CommandResponse>
                     <DomainDNSGetHostsResult Domain="example.com" EmailType="MX" IsUsingOurDNS="true">
@@ -518,6 +658,7 @@ mod tests {
                         <host HostId="3" Name="www" Type="A" Address="1.2.3.4" TTL="1800" IsActive="true"/>
                     </DomainDNSGetHostsResult>
                 </CommandResponse></ApiResponse>"#.into(),
+            }
             }),
         };
         let mut env = base_env();
@@ -579,5 +720,48 @@ mod tests {
         ))
         .unwrap_err();
         assert!(unlock_err.contains("NAMECHEAP_ALLOW_UNLOCK=1"));
+    }
+
+    #[test]
+    fn mcp_initialize_negotiates_2025_06_18() {
+        let transport = MockTransport {
+            calls: Arc::new(Mutex::new(Vec::new())),
+            handler: Box::new(|_| unreachable!()),
+        };
+        let client = NamecheapClient::new(HashMap::new(), Box::new(transport));
+
+        let init = futures_executor::block_on(handle_message(
+            &client,
+            &json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": { "protocolVersion": "2025-06-18" }
+            }),
+        ))
+        .unwrap();
+        assert_eq!(init["result"]["protocolVersion"], json!("2025-06-18"));
+    }
+
+    #[test]
+    fn read_bounded_line_caps_oversized_lines_and_recovers() {
+        let input = b"short\n0123456789abcdef\nafter\n";
+        let mut cursor = std::io::Cursor::new(&input[..]);
+        assert_eq!(
+            super::read_bounded_line(&mut cursor, 10).unwrap(),
+            super::BoundedLine::Line("short".into())
+        );
+        assert_eq!(
+            super::read_bounded_line(&mut cursor, 10).unwrap(),
+            super::BoundedLine::TooLarge
+        );
+        assert_eq!(
+            super::read_bounded_line(&mut cursor, 10).unwrap(),
+            super::BoundedLine::Line("after".into())
+        );
+        assert_eq!(
+            super::read_bounded_line(&mut cursor, 10).unwrap(),
+            super::BoundedLine::Eof
+        );
     }
 }

@@ -38,76 +38,431 @@ pub struct ActionSpec {
 
 pub const ACTION_SPECS: &[ActionSpec] = &[
     // domains (free read/write; register/renew/reactivate kept as gated aliases + in billing)
-    ActionSpec { tool: "domains", action: "list", feature: "domains", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "get", feature: "domains", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "check", feature: "domains", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "tld_list", feature: "domains", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "get_nameservers", feature: "domains", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "set_nameservers", feature: "domains", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "set_lock", feature: "domains", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "set_contacts", feature: "domains", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "ns_get", feature: "glue_ns", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "ns_create", feature: "glue_ns", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "ns_update", feature: "glue_ns", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "ns_delete", feature: "glue_ns", access: AccessTier::Destructive, cost: CostTier::Free },
-    ActionSpec { tool: "domains", action: "register", feature: "domains", access: AccessTier::Write, cost: CostTier::Paid },
-    ActionSpec { tool: "domains", action: "renew", feature: "domains", access: AccessTier::Write, cost: CostTier::Paid },
-    ActionSpec { tool: "domains", action: "reactivate", feature: "domains", access: AccessTier::Write, cost: CostTier::Paid },
-
+    ActionSpec {
+        tool: "domains",
+        action: "list",
+        feature: "domains",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "get",
+        feature: "domains",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "check",
+        feature: "domains",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "tld_list",
+        feature: "domains",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "get_nameservers",
+        feature: "domains",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "set_nameservers",
+        feature: "domains",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "set_lock",
+        feature: "domains",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "set_contacts",
+        feature: "domains",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "ns_get",
+        feature: "glue_ns",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "ns_create",
+        feature: "glue_ns",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "ns_update",
+        feature: "glue_ns",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "ns_delete",
+        feature: "glue_ns",
+        access: AccessTier::Destructive,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "register",
+        feature: "domains",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "renew",
+        feature: "domains",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
+    ActionSpec {
+        tool: "domains",
+        action: "reactivate",
+        feature: "domains",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
     // dns (all free)
-    ActionSpec { tool: "dns", action: "get", feature: "dns", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "set", feature: "dns", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "delete", feature: "dns", access: AccessTier::Destructive, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "replace", feature: "dns", access: AccessTier::Destructive, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "get_email_forwarding", feature: "email_forwarding", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "set_email_forwarding", feature: "email_forwarding", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "security_audit", feature: "dns_audit", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "apply_security_preset", feature: "dns_audit", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "list_backups", feature: "backups", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "dns", action: "restore_backup", feature: "backups", access: AccessTier::Destructive, cost: CostTier::Free },
-
+    ActionSpec {
+        tool: "dns",
+        action: "get",
+        feature: "dns",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "set",
+        feature: "dns",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "delete",
+        feature: "dns",
+        access: AccessTier::Destructive,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "replace",
+        feature: "dns",
+        access: AccessTier::Destructive,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "get_email_forwarding",
+        feature: "email_forwarding",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "set_email_forwarding",
+        feature: "email_forwarding",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "security_audit",
+        feature: "dns_audit",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "apply_security_preset",
+        feature: "dns_audit",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "list_backups",
+        feature: "backups",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "dns",
+        action: "restore_backup",
+        feature: "backups",
+        access: AccessTier::Destructive,
+        cost: CostTier::Free,
+    },
     // security (WhoisGuard + SSL free management; paid actions live in `billing`)
-    ActionSpec { tool: "security", action: "whoisguard_list", feature: "whoisguard", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "whoisguard_enable", feature: "whoisguard", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "whoisguard_disable", feature: "whoisguard", access: AccessTier::Destructive, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "whoisguard_allot", feature: "whoisguard", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "whoisguard_unallot", feature: "whoisguard", access: AccessTier::Destructive, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "whoisguard_change_email", feature: "whoisguard", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "ssl_list", feature: "ssl", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "ssl_get", feature: "ssl", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "ssl_activate", feature: "ssl", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "ssl_reissue", feature: "ssl", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "ssl_revoke", feature: "ssl", access: AccessTier::Destructive, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "ssl_parse_csr", feature: "ssl", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "ssl_approver_emails", feature: "ssl", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "security", action: "ssl_resend_approver_email", feature: "ssl", access: AccessTier::Write, cost: CostTier::Free },
-
+    ActionSpec {
+        tool: "security",
+        action: "whoisguard_list",
+        feature: "whoisguard",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "whoisguard_enable",
+        feature: "whoisguard",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "whoisguard_disable",
+        feature: "whoisguard",
+        access: AccessTier::Destructive,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "whoisguard_allot",
+        feature: "whoisguard",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "whoisguard_unallot",
+        feature: "whoisguard",
+        access: AccessTier::Destructive,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "whoisguard_change_email",
+        feature: "whoisguard",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "ssl_list",
+        feature: "ssl",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "ssl_get",
+        feature: "ssl",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "ssl_activate",
+        feature: "ssl",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "ssl_reissue",
+        feature: "ssl",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "ssl_revoke",
+        feature: "ssl",
+        access: AccessTier::Destructive,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "ssl_parse_csr",
+        feature: "ssl",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "ssl_approver_emails",
+        feature: "ssl",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "security",
+        action: "ssl_resend_approver_email",
+        feature: "ssl",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
     // transfers (read/status updates free; inbound transfer creation costs money -> also in `billing`)
-    ActionSpec { tool: "transfers", action: "list", feature: "transfers", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "transfers", action: "get_status", feature: "transfers", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "transfers", action: "update_status", feature: "transfers", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "transfers", action: "create", feature: "transfers", access: AccessTier::Write, cost: CostTier::Paid },
-
+    ActionSpec {
+        tool: "transfers",
+        action: "list",
+        feature: "transfers",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "transfers",
+        action: "get_status",
+        feature: "transfers",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "transfers",
+        action: "update_status",
+        feature: "transfers",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "transfers",
+        action: "create",
+        feature: "transfers",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
     // account (all free)
-    ActionSpec { tool: "account", action: "balances", feature: "account", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "pricing", feature: "account", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "ssl_list", feature: "ssl", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "security_policy", feature: "account", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "address_list", feature: "addresses", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "address_get", feature: "addresses", access: AccessTier::Read, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "address_create", feature: "addresses", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "address_update", feature: "addresses", access: AccessTier::Write, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "address_delete", feature: "addresses", access: AccessTier::Destructive, cost: CostTier::Free },
-    ActionSpec { tool: "account", action: "address_set_default", feature: "addresses", access: AccessTier::Write, cost: CostTier::Free },
-
+    ActionSpec {
+        tool: "account",
+        action: "balances",
+        feature: "account",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "pricing",
+        feature: "account",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "ssl_list",
+        feature: "ssl",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "security_policy",
+        feature: "account",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "address_list",
+        feature: "addresses",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "address_get",
+        feature: "addresses",
+        access: AccessTier::Read,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "address_create",
+        feature: "addresses",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "address_update",
+        feature: "addresses",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "address_delete",
+        feature: "addresses",
+        access: AccessTier::Destructive,
+        cost: CostTier::Free,
+    },
+    ActionSpec {
+        tool: "account",
+        action: "address_set_default",
+        feature: "addresses",
+        access: AccessTier::Write,
+        cost: CostTier::Free,
+    },
     // billing (dedicated tool for ALL actions that cost money!)
-    ActionSpec { tool: "billing", action: "domain_register", feature: "billing", access: AccessTier::Write, cost: CostTier::Paid },
-    ActionSpec { tool: "billing", action: "domain_renew", feature: "billing", access: AccessTier::Write, cost: CostTier::Paid },
-    ActionSpec { tool: "billing", action: "domain_reactivate", feature: "billing", access: AccessTier::Write, cost: CostTier::Paid },
-    ActionSpec { tool: "billing", action: "domain_transfer", feature: "billing", access: AccessTier::Write, cost: CostTier::Paid },
-    ActionSpec { tool: "billing", action: "ssl_create", feature: "billing", access: AccessTier::Write, cost: CostTier::Paid },
-    ActionSpec { tool: "billing", action: "ssl_renew", feature: "billing", access: AccessTier::Write, cost: CostTier::Paid },
-    ActionSpec { tool: "billing", action: "whoisguard_renew", feature: "billing", access: AccessTier::Write, cost: CostTier::Paid },
+    ActionSpec {
+        tool: "billing",
+        action: "domain_register",
+        feature: "billing",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
+    ActionSpec {
+        tool: "billing",
+        action: "domain_renew",
+        feature: "billing",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
+    ActionSpec {
+        tool: "billing",
+        action: "domain_reactivate",
+        feature: "billing",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
+    ActionSpec {
+        tool: "billing",
+        action: "domain_transfer",
+        feature: "billing",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
+    ActionSpec {
+        tool: "billing",
+        action: "ssl_create",
+        feature: "billing",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
+    ActionSpec {
+        tool: "billing",
+        action: "ssl_renew",
+        feature: "billing",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
+    ActionSpec {
+        tool: "billing",
+        action: "whoisguard_renew",
+        feature: "billing",
+        access: AccessTier::Write,
+        cost: CostTier::Paid,
+    },
 ];
 
 pub fn find_action_spec(tool: &str, action: &str) -> Option<&'static ActionSpec> {
@@ -227,13 +582,13 @@ impl SecurityPolicy {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "free-write".to_string());
 
-        let read_only =
-            mode_raw == "read-only" || mode_raw == "readonly" || parse_env_bool(env, "NAMECHEAP_READ_ONLY", false);
+        let read_only = mode_raw == "read-only"
+            || mode_raw == "readonly"
+            || parse_env_bool(env, "NAMECHEAP_READ_ONLY", false);
 
         let allow_write = !read_only && parse_env_bool(env, "NAMECHEAP_ALLOW_WRITE", true);
-        let allow_destructive = !read_only
-            && allow_write
-            && parse_env_bool(env, "NAMECHEAP_ALLOW_DESTRUCTIVE", true);
+        let allow_destructive =
+            !read_only && allow_write && parse_env_bool(env, "NAMECHEAP_ALLOW_DESTRUCTIVE", true);
 
         let mode_allows_paid = mode_raw == "full-paid" || mode_raw == "paid";
         let allow_purchase_flag = parse_env_bool(
@@ -250,9 +605,8 @@ impl SecurityPolicy {
         let allow_unlock = !read_only
             && allow_write
             && parse_env_bool(env, "NAMECHEAP_ALLOW_UNLOCK", mode_allows_risky);
-        let allow_dns_write = !read_only
-            && allow_write
-            && parse_env_bool(env, "NAMECHEAP_ALLOW_DNS_WRITE", true);
+        let allow_dns_write =
+            !read_only && allow_write && parse_env_bool(env, "NAMECHEAP_ALLOW_DNS_WRITE", true);
         let allow_dns_replace = !read_only
             && allow_destructive
             && allow_dns_write
@@ -292,7 +646,11 @@ impl SecurityPolicy {
         disabled_features.extend(parse_csv_list(env, "NAMECHEAP_DISABLED_TOOLS"));
 
         Self {
-            mode: if read_only { "read-only".into() } else { mode_raw },
+            mode: if read_only {
+                "read-only".into()
+            } else {
+                mode_raw
+            },
             read_only,
             allow_write,
             allow_destructive,
@@ -370,8 +728,8 @@ impl SecurityPolicy {
 
         // Paid vs Free separation
         if spec.cost == CostTier::Paid {
-            let is_transfer =
-                (tool == "transfers" && action == "create") || (tool == "billing" && action == "domain_transfer");
+            let is_transfer = (tool == "transfers" && action == "create")
+                || (tool == "billing" && action == "domain_transfer");
             if is_transfer {
                 if !self.allow_transfer {
                     return false;
@@ -594,7 +952,12 @@ impl SecurityPolicy {
         Ok(())
     }
 
-    pub fn check_dns_write(&self, action: &str, domain: &str, is_replace: bool) -> Result<(), String> {
+    pub fn check_dns_write(
+        &self,
+        action: &str,
+        domain: &str,
+        is_replace: bool,
+    ) -> Result<(), String> {
         self.check_mutation(action, Some(domain))?;
         if !self.allow_dns_write {
             return Err(format!(
@@ -761,33 +1124,96 @@ impl SecurityPolicy {
         #[cfg(not(feature = "native"))]
         {
             let _ = backup_ref;
-            return Err("Local DNS backups are not supported in stateless Cloudflare Workers.".to_string());
+            return Err(
+                "Local DNS backups are not supported in stateless Cloudflare Workers.".to_string(),
+            );
         }
         #[cfg(feature = "native")]
         {
-            let candidate = Path::new(backup_ref);
-            let path = if candidate.exists() {
-                candidate.to_path_buf()
-            } else if let Some(ref dir) = self.backup_dir {
-                let with_ext = if backup_ref.ends_with(".json") {
-                    dir.join(backup_ref)
+            let Some(ref dir) = self.backup_dir else {
+                return Err("DNS backups are disabled; cannot load backup.".to_string());
+            };
+            let trimmed = backup_ref.trim();
+            if trimmed.is_empty() || trimmed.contains('\0') {
+                return Err("Invalid DNS backup reference.".to_string());
+            }
+            let ref_path = Path::new(trimmed);
+            if ref_path
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+            {
+                return Err(format!(
+                    "Invalid DNS backup reference \"{backup_ref}\": path traversal is not allowed."
+                ));
+            }
+
+            let canonical_dir = fs::canonicalize(dir)
+                .map_err(|_| format!("DNS backup \"{backup_ref}\" not found."))?;
+
+            let candidate = if ref_path.is_absolute() {
+                ref_path.to_path_buf()
+            } else {
+                if trimmed.contains('\\') {
+                    return Err(format!(
+                        "Invalid DNS backup reference \"{backup_ref}\": path separators are not allowed."
+                    ));
+                }
+                let mut comps = ref_path.components();
+                match (comps.next(), comps.next()) {
+                    (Some(std::path::Component::Normal(_)), None) => {}
+                    _ => {
+                        return Err(format!(
+                            "Invalid DNS backup reference \"{backup_ref}\": must be a backup ID inside the backup directory."
+                        ));
+                    }
+                }
+                if trimmed.ends_with(".json") {
+                    canonical_dir.join(trimmed)
                 } else {
-                    dir.join(format!("{backup_ref}.json"))
-                };
-                if with_ext.exists() {
-                    with_ext
-                } else {
+                    canonical_dir.join(format!("{trimmed}.json"))
+                }
+            };
+
+            let canonical_path = match fs::canonicalize(&candidate) {
+                Ok(p) => p,
+                Err(_) => {
+                    if ref_path.is_absolute()
+                        && !ref_path.starts_with(dir)
+                        && !ref_path.starts_with(&canonical_dir)
+                    {
+                        return Err(format!(
+                            "DNS backup path \"{backup_ref}\" is outside the configured backup directory."
+                        ));
+                    }
                     return Err(format!("DNS backup \"{backup_ref}\" not found."));
                 }
-            } else {
-                return Err(format!(
-                    "DNS backups are disabled and file \"{backup_ref}\" does not exist."
-                ));
             };
-            let raw = fs::read_to_string(&path)
-                .map_err(|e| format!("Failed to read DNS backup {}: {e}", path.display()))?;
-            serde_json::from_str::<DnsZoneBackup>(&raw)
-                .map_err(|e| format!("Failed to parse DNS backup {}: {e}", path.display()))
+
+            if !canonical_path.starts_with(&canonical_dir) {
+                return Err(format!(
+                    "DNS backup \"{backup_ref}\" resolves outside the configured backup directory."
+                ));
+            }
+            if canonical_path.extension().and_then(|e| e.to_str()) != Some("json")
+                || !canonical_path.is_file()
+            {
+                return Err(format!(
+                    "Invalid DNS backup \"{backup_ref}\": must reference a JSON backup file inside the backup directory."
+                ));
+            }
+
+            let raw = fs::read_to_string(&canonical_path).map_err(|e| {
+                format!(
+                    "Failed to read DNS backup {}: {e}",
+                    canonical_path.display()
+                )
+            })?;
+            serde_json::from_str::<DnsZoneBackup>(&raw).map_err(|e| {
+                format!(
+                    "Failed to parse DNS backup {}: {e}",
+                    canonical_path.display()
+                )
+            })
         }
     }
 }
@@ -847,11 +1273,19 @@ pub fn find_protected_record_impacts(existing: &[DnsRecord], next: &[DnsRecord])
 pub fn diff_dns_records(existing: &[DnsRecord], next: &[DnsRecord]) -> Value {
     let added: Vec<&DnsRecord> = next
         .iter()
-        .filter(|n| !existing.iter().any(|e| record_key(e) == record_key(n) && e.ttl == n.ttl))
+        .filter(|n| {
+            !existing
+                .iter()
+                .any(|e| record_key(e) == record_key(n) && e.ttl == n.ttl)
+        })
         .collect();
     let removed: Vec<&DnsRecord> = existing
         .iter()
-        .filter(|e| !next.iter().any(|n| record_key(n) == record_key(e) && n.ttl == e.ttl))
+        .filter(|e| {
+            !next
+                .iter()
+                .any(|n| record_key(n) == record_key(e) && n.ttl == e.ttl)
+        })
         .collect();
     json!({
         "beforeCount": existing.len(),
@@ -884,7 +1318,10 @@ pub fn audit_dns_security(domain: &str, records: &[DnsRecord]) -> Value {
             "severity": "medium",
             "detail": "No root TXT record starting with `v=spf1` found."
         }));
-        recommendations.push("Add an SPF record (`dns.apply_security_preset` with preset `spf` or `parked_email`).".into());
+        recommendations.push(
+            "Add an SPF record (`dns.apply_security_preset` with preset `spf` or `parked_email`)."
+                .into(),
+        );
     } else if spf_records.len() > 1 {
         score -= 25;
         checks.push(json!({
@@ -894,7 +1331,8 @@ pub fn audit_dns_security(domain: &str, records: &[DnsRecord]) -> Value {
             "detail": format!("Found {} SPF records at `@`; RFC 7208 forbids multiple SPF records (causes PermError).", spf_records.len()),
             "records": spf_records,
         }));
-        recommendations.push("Consolidate multiple SPF TXT records into a single `v=spf1 ...` record.".into());
+        recommendations
+            .push("Consolidate multiple SPF TXT records into a single `v=spf1 ...` record.".into());
     } else {
         let spf = spf_records[0].address.trim();
         let lower = spf.to_ascii_lowercase();
@@ -907,7 +1345,9 @@ pub fn audit_dns_security(domain: &str, records: &[DnsRecord]) -> Value {
                 "detail": "SPF uses `+all`, allowing any server on the internet to spoof email from this domain.",
                 "record": spf,
             }));
-            recommendations.push("Replace `+all` with `~all` or `-all` in your SPF record immediately.".into());
+            recommendations.push(
+                "Replace `+all` with `~all` or `-all` in your SPF record immediately.".into(),
+            );
         } else if lower.contains("?all") {
             score -= 10;
             checks.push(json!({
@@ -934,7 +1374,10 @@ pub fn audit_dns_security(domain: &str, records: &[DnsRecord]) -> Value {
         .filter(|r| {
             r.name.trim().eq_ignore_ascii_case("_dmarc")
                 && r.record_type.eq_ignore_ascii_case("TXT")
-                && r.address.trim().to_ascii_lowercase().starts_with("v=dmarc1")
+                && r.address
+                    .trim()
+                    .to_ascii_lowercase()
+                    .starts_with("v=dmarc1")
         })
         .collect();
 
@@ -946,7 +1389,8 @@ pub fn audit_dns_security(domain: &str, records: &[DnsRecord]) -> Value {
             "severity": "medium",
             "detail": "No `_dmarc` TXT record found."
         }));
-        recommendations.push("Add a DMARC record (`dns.apply_security_preset` with preset `dmarc`).".into());
+        recommendations
+            .push("Add a DMARC record (`dns.apply_security_preset` with preset `dmarc`).".into());
     } else if dmarc_records.len() > 1 {
         score -= 15;
         checks.push(json!({
@@ -1206,5 +1650,110 @@ pub fn build_security_preset_records(
         other => Err(format!(
             "Unknown security preset \"{other}\". Valid presets: caa, spf, dmarc, parked_email."
         )),
+    }
+}
+
+#[cfg(all(test, feature = "native"))]
+mod tests {
+    use super::*;
+
+    fn temp_test_dir(label: &str) -> PathBuf {
+        let unique = format!(
+            "namecheap-mcp-sec-{label}-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let dir = std::env::temp_dir().join(unique);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn load_dns_backup_allows_valid_id_and_path_inside_backup_dir_and_rejects_traversal() {
+        let root = temp_test_dir("backup-confinement");
+        let backup_dir = root.join("backups");
+        fs::create_dir_all(&backup_dir).unwrap();
+
+        let outside_file = root.join("outside.json");
+        let sample = DnsZoneBackup {
+            id: "outside".to_string(),
+            timestamp_unix: 1,
+            domain: "evil.example".to_string(),
+            email_type: None,
+            records: vec![],
+        };
+        fs::write(&outside_file, serde_json::to_string(&sample).unwrap()).unwrap();
+
+        let mut env = HashMap::new();
+        env.insert(
+            "NAMECHEAP_BACKUP_DIR".into(),
+            backup_dir.display().to_string(),
+        );
+        let policy = SecurityPolicy::from_env_map(&env);
+
+        let saved_path = policy
+            .backup_dns_zone("example.com", Some("NONE"), &[])
+            .unwrap()
+            .expect("backup path");
+        let saved_id = Path::new(&saved_path)
+            .file_stem()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+
+        // Valid loads: by ID, by filename, and by absolute path inside backup_dir
+        assert_eq!(
+            policy.load_dns_backup(&saved_id).unwrap().domain,
+            "example.com"
+        );
+        assert_eq!(
+            policy
+                .load_dns_backup(&format!("{saved_id}.json"))
+                .unwrap()
+                .domain,
+            "example.com"
+        );
+        assert_eq!(
+            policy.load_dns_backup(&saved_path).unwrap().domain,
+            "example.com"
+        );
+
+        // Reject path traversal
+        assert!(policy.load_dns_backup("../outside.json").is_err());
+        assert!(policy.load_dns_backup("../outside").is_err());
+        assert!(policy.load_dns_backup("sub/../../outside.json").is_err());
+
+        // Reject absolute path outside backup_dir
+        assert!(
+            policy
+                .load_dns_backup(&outside_file.display().to_string())
+                .is_err()
+        );
+
+        // Reject symlink escaping backup_dir
+        #[cfg(unix)]
+        {
+            let link_path = backup_dir.join("escape.json");
+            std::os::unix::fs::symlink(&outside_file, &link_path).unwrap();
+            assert!(policy.load_dns_backup("escape").is_err());
+            assert!(policy.load_dns_backup("escape.json").is_err());
+            assert!(
+                policy
+                    .load_dns_backup(&link_path.display().to_string())
+                    .is_err()
+            );
+        }
+
+        // Reject loading when backups are disabled
+        let mut disabled_env = HashMap::new();
+        disabled_env.insert("NAMECHEAP_DISABLE_BACKUPS".into(), "1".into());
+        let disabled_policy = SecurityPolicy::from_env_map(&disabled_env);
+        assert!(disabled_policy.load_dns_backup(&saved_path).is_err());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

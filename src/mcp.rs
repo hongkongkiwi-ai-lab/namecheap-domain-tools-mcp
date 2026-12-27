@@ -20,10 +20,10 @@ pub async fn handle_message(client: &NamecheapClient, msg: &Value) -> Option<Val
             let requested = params
                 .get("protocolVersion")
                 .and_then(|v| v.as_str())
-                .unwrap_or("2024-11-05");
+                .unwrap_or("2025-06-18");
             let protocol_version = match requested {
-                "2025-03-26" | "2024-11-05" => requested,
-                _ => "2024-11-05",
+                "2025-06-18" | "2025-03-26" | "2024-11-05" => requested,
+                _ => "2025-06-18",
             };
             json!({
                 "jsonrpc": "2.0",
@@ -60,7 +60,8 @@ pub async fn handle_message(client: &NamecheapClient, msg: &Value) -> Option<Val
             let tool_args = params.get("arguments").unwrap_or(&Value::Null);
             match dispatch_tool(client, tool_name, tool_args).await {
                 Ok(data) => {
-                    let text = serde_json::to_string_pretty(&data).unwrap_or_else(|_| data.to_string());
+                    let text =
+                        serde_json::to_string_pretty(&data).unwrap_or_else(|_| data.to_string());
                     json!({
                         "jsonrpc": "2.0",
                         "id": id,

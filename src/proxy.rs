@@ -1,6 +1,10 @@
 use std::collections::HashMap;
+use std::time::Duration;
 use ureq::tls::TlsConfig;
 use ureq::{Agent, Proxy};
+
+const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const DEFAULT_GLOBAL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Environment variables checked for proxy configuration, in precedence order.
 pub const PROXY_ENV_KEYS: &[&str] = &[
@@ -34,9 +38,7 @@ pub fn redact_proxy_url(raw: &str) -> String {
         None => ("", raw),
     };
 
-    let authority_end = rest
-        .find(['/', '?', '#'])
-        .unwrap_or(rest.len());
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..authority_end];
     let suffix = &rest[authority_end..];
 
@@ -87,7 +89,11 @@ impl ProxyConfig {
 
         let env_proxies: Vec<(&str, &str)> = PROXY_ENV_KEYS
             .iter()
-            .filter_map(|&k| env.get(k).and_then(|v| non_empty(Some(v.as_str()))).map(|v| (k, v)))
+            .filter_map(|&k| {
+                env.get(k)
+                    .and_then(|v| non_empty(Some(v.as_str())))
+                    .map(|v| (k, v))
+            })
             .collect();
 
         let proxy_url = if let Some(cli_val) = non_empty(cli_proxy) {
@@ -109,7 +115,11 @@ impl ProxyConfig {
 
         let env_no_proxies: Vec<(&str, &str)> = NO_PROXY_ENV_KEYS
             .iter()
-            .filter_map(|&k| env.get(k).and_then(|v| non_empty(Some(v.as_str()))).map(|v| (k, v)))
+            .filter_map(|&k| {
+                env.get(k)
+                    .and_then(|v| non_empty(Some(v.as_str())))
+                    .map(|v| (k, v))
+            })
             .collect();
 
         let no_proxy = if let Some(cli_val) = non_empty(cli_no_proxy) {
@@ -129,6 +139,12 @@ impl ProxyConfig {
         };
 
         let insecure = env_truthy(env, "MCP_PROXY_INSECURE");
+        if insecure {
+            warnings.push(
+                "Warning: MCP_PROXY_INSECURE is enabled; TLS certificate verification is disabled for outbound HTTP requests."
+                    .to_string(),
+            );
+        }
 
         Self {
             proxy_url,
@@ -146,17 +162,17 @@ impl ProxyConfig {
     }
 }
 
-/// Builds a `ureq::Agent` configured with the resolved proxy and TLS settings.
+/// Builds a `ureq::Agent` configured with the resolved proxy, timeout, redirect, and TLS settings.
 pub fn build_agent(config: &ProxyConfig) -> Result<Agent, String> {
-    let mut builder = Agent::config_builder().http_status_as_error(false);
+    let mut builder = Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_connect(Some(DEFAULT_CONNECT_TIMEOUT))
+        .timeout_global(Some(DEFAULT_GLOBAL_TIMEOUT))
+        .max_redirects(0);
 
     if let Some(ref raw_url) = config.proxy_url {
-        let parsed = Proxy::new(raw_url).map_err(|e| {
-            format!(
-                "Invalid proxy URL '{}': {e}",
-                redact_proxy_url(raw_url)
-            )
-        })?;
+        let parsed = Proxy::new(raw_url)
+            .map_err(|e| format!("Invalid proxy URL '{}': {e}", redact_proxy_url(raw_url)))?;
 
         let proxy = if let Some(ref no_proxy_list) = config.no_proxy {
             let mut pb = Proxy::builder(parsed.protocol())
@@ -169,7 +185,11 @@ pub fn build_agent(config: &ProxyConfig) -> Result<Agent, String> {
             if let Some(pass) = parsed.password() {
                 pb = pb.password(pass);
             }
-            for entry in no_proxy_list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            for entry in no_proxy_list
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 pb = pb.no_proxy(entry);
             }
             pb.build().map_err(|e| {
@@ -233,10 +253,7 @@ mod tests {
             "HTTPS_PROXY".into(),
             "http://envuser:envpass@env.proxy:8080".into(),
         );
-        env.insert(
-            "NO_PROXY".into(),
-            "localhost,127.0.0.1".into(),
-        );
+        env.insert("NO_PROXY".into(), "localhost,127.0.0.1".into());
 
         let cfg = ProxyConfig::from_map_and_cli(
             &env,
@@ -265,11 +282,8 @@ mod tests {
     #[test]
     fn no_warning_when_only_one_source_is_set() {
         let empty = HashMap::new();
-        let cli_only = ProxyConfig::from_map_and_cli(
-            &empty,
-            Some("http://127.0.0.1:8080"),
-            Some("localhost"),
-        );
+        let cli_only =
+            ProxyConfig::from_map_and_cli(&empty, Some("http://127.0.0.1:8080"), Some("localhost"));
         assert!(cli_only.warnings.is_empty());
 
         let mut env = HashMap::new();
@@ -385,5 +399,49 @@ mod tests {
             request_line.starts_with("GET /hello HTTP/1.1"),
             "unexpected tunneled request line: {request_line}"
         );
+    }
+
+    #[test]
+    fn mcp_proxy_insecure_emits_warning() {
+        let mut env = HashMap::new();
+        env.insert("MCP_PROXY_INSECURE".into(), "1".into());
+        let cfg = ProxyConfig::from_map_and_cli(&env, None, None);
+        assert!(cfg.insecure);
+        assert!(
+            cfg.warnings
+                .iter()
+                .any(|w| w.contains("MCP_PROXY_INSECURE"))
+        );
+    }
+
+    #[test]
+    fn agent_does_not_follow_redirects() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind redirect server");
+        let addr = listener.local_addr().unwrap();
+
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            let _ = reader.read_line(&mut line);
+            loop {
+                let mut h = String::new();
+                let _ = reader.read_line(&mut h);
+                if h == "\r\n" || h.is_empty() {
+                    break;
+                }
+            }
+            let resp = "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/never\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            stream.write_all(resp.as_bytes()).unwrap();
+            stream.flush().unwrap();
+        });
+
+        let agent = build_agent(&ProxyConfig::default()).unwrap();
+        let resp = agent
+            .get(&format!("http://{addr}/start"))
+            .call()
+            .expect("302 should be returned directly without following");
+        assert_eq!(resp.status().as_u16(), 302);
+        handle.join().unwrap();
     }
 }
