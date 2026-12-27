@@ -1,18 +1,26 @@
+mod cli;
+mod http_server;
 mod mcp;
 mod namecheap;
+mod proxy;
 mod security;
 mod tools;
 mod tools_extra;
 
 use std::io::{self, BufRead, Write};
+use std::process::ExitCode;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use crate::cli::{Command, parse_args, usage_text};
+use crate::http_server::HttpServerConfig;
 use crate::mcp::handle_message;
 use crate::namecheap::NamecheapClient;
+use crate::proxy::ProxyConfig;
+use crate::tools::{dispatch_tool, tool_definitions};
 
-fn main() {
-    let client = NamecheapClient::from_env();
+fn run_stdio(client: &NamecheapClient) {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
@@ -38,10 +46,87 @@ fn main() {
             }
         };
 
-        if let Some(res) = handle_message(&client, &msg) {
+        if let Some(res) = handle_message(client, &msg) {
             let _ = writeln!(out, "{res}");
             let _ = out.flush();
         }
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = match parse_args(std::env::args().skip(1)) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("Error: {e}\n\n{}", usage_text());
+            return ExitCode::from(2);
+        }
+    };
+
+    match cli.command {
+        Command::Help => {
+            print!("{}", usage_text());
+            return ExitCode::SUCCESS;
+        }
+        Command::Version => {
+            println!("namecheap-domain-tools-mcp {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        _ => {}
+    }
+
+    let proxy_config = ProxyConfig::from_env_and_cli(cli.proxy.as_deref(), cli.no_proxy.as_deref());
+    proxy_config.emit_warnings();
+
+    let client = match NamecheapClient::from_env_with_proxy(&proxy_config) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    match cli.command {
+        Command::Stdio => {
+            run_stdio(&client);
+            ExitCode::SUCCESS
+        }
+        Command::Serve {
+            host,
+            port,
+            api_key,
+        } => {
+            let server_cfg = match HttpServerConfig::from_env_and_cli(host, port, api_key) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            if let Err(e) = http_server::serve(Arc::new(client), &server_cfg) {
+                eprintln!("Error: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::ListTools => {
+            let tools = tool_definitions(client.policy());
+            let pretty = serde_json::to_string_pretty(&tools).unwrap_or_else(|_| "[]".to_string());
+            println!("{pretty}");
+            ExitCode::SUCCESS
+        }
+        Command::Call { tool, args } => match dispatch_tool(&client, &tool, &args) {
+            Ok(data) => {
+                let pretty = serde_json::to_string_pretty(&data)
+                    .unwrap_or_else(|_| data.to_string());
+                println!("{pretty}");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("Error: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        Command::Help | Command::Version => unreachable!(),
     }
 }
 

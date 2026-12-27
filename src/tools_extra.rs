@@ -23,9 +23,7 @@ fn estimate_purchase_usd(
     if let Some(p) = explicit_price {
         return Some(p);
     }
-    if client.policy().max_purchase_usd.is_none() {
-        return None;
-    }
+    client.policy().max_purchase_usd?;
     let params = vec![
         ("ProductType".into(), product_type.to_string()),
         ("ProductCategory".into(), product_category.to_string()),

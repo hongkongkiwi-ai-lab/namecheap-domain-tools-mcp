@@ -717,7 +717,7 @@ impl SecurityPolicy {
                 }),
             ));
         }
-        entries.sort_by(|a, b| b.0.cmp(&a.0));
+        entries.sort_by_key(|b| std::cmp::Reverse(b.0));
         Ok(entries.into_iter().map(|(_, v)| v).collect())
     }
 

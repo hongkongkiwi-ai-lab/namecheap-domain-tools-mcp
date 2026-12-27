@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use roxmltree::{Document, Node};
 use serde_json::{Map, Value, json};
 
+use crate::proxy::{ProxyConfig, build_agent};
 use crate::security::SecurityPolicy;
 
 const MULTI_PART_TLDS: &[&str] = &[
@@ -72,6 +73,13 @@ pub struct UreqTransport {
     agent: ureq::Agent,
 }
 
+impl UreqTransport {
+    pub fn from_proxy_config(config: &ProxyConfig) -> Result<Self, String> {
+        let agent = build_agent(config)?;
+        Ok(Self { agent })
+    }
+}
+
 impl Default for UreqTransport {
     fn default() -> Self {
         let config = ureq::Agent::config_builder()
@@ -136,9 +144,16 @@ pub struct NamecheapClient {
 }
 
 impl NamecheapClient {
+    #[allow(dead_code)]
     pub fn from_env() -> Self {
         let env: HashMap<String, String> = std::env::vars().collect();
         Self::new(env, Box::new(UreqTransport::default()))
+    }
+
+    pub fn from_env_with_proxy(proxy_config: &ProxyConfig) -> Result<Self, String> {
+        let env: HashMap<String, String> = std::env::vars().collect();
+        let transport = UreqTransport::from_proxy_config(proxy_config)?;
+        Ok(Self::new(env, Box::new(transport)))
     }
 
     pub fn new(env: HashMap<String, String>, transport: Box<dyn HttpTransport>) -> Self {
