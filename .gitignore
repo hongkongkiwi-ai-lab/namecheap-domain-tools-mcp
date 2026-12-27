@@ -3,3 +3,7 @@
 .env.*
 .DS_Store
 *.log
+/worker/build/
+/worker/target/
+/worker/.wrangler/
+/worker/.dev.vars

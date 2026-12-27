@@ -1,9 +1,11 @@
+use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use roxmltree::{Document, Node};
 use serde_json::{Map, Value, json};
 
+#[cfg(feature = "native")]
 use crate::proxy::{ProxyConfig, build_agent};
 use crate::security::SecurityPolicy;
 
@@ -59,8 +61,9 @@ pub struct HttpResponse {
     pub body: String,
 }
 
+#[async_trait]
 pub trait HttpTransport: Send + Sync {
-    fn request(
+    async fn request(
         &self,
         method: &str,
         url: &str,
@@ -69,10 +72,12 @@ pub trait HttpTransport: Send + Sync {
     ) -> Result<HttpResponse, String>;
 }
 
+#[cfg(feature = "native")]
 pub struct UreqTransport {
     agent: ureq::Agent,
 }
 
+#[cfg(feature = "native")]
 impl UreqTransport {
     pub fn from_proxy_config(config: &ProxyConfig) -> Result<Self, String> {
         let agent = build_agent(config)?;
@@ -80,6 +85,7 @@ impl UreqTransport {
     }
 }
 
+#[cfg(feature = "native")]
 impl Default for UreqTransport {
     fn default() -> Self {
         let config = ureq::Agent::config_builder()
@@ -91,8 +97,10 @@ impl Default for UreqTransport {
     }
 }
 
+#[cfg(feature = "native")]
+#[async_trait]
 impl HttpTransport for UreqTransport {
-    fn request(
+    async fn request(
         &self,
         method: &str,
         url: &str,
@@ -144,12 +152,14 @@ pub struct NamecheapClient {
 }
 
 impl NamecheapClient {
+    #[cfg(feature = "native")]
     #[allow(dead_code)]
     pub fn from_env() -> Self {
         let env: HashMap<String, String> = std::env::vars().collect();
         Self::new(env, Box::new(UreqTransport::default()))
     }
 
+    #[cfg(feature = "native")]
     pub fn from_env_with_proxy(proxy_config: &ProxyConfig) -> Result<Self, String> {
         let env: HashMap<String, String> = std::env::vars().collect();
         let transport = UreqTransport::from_proxy_config(proxy_config)?;
@@ -222,7 +232,7 @@ impl NamecheapClient {
         Ok((api_user, api_key, user_name))
     }
 
-    fn resolve_client_ip(&self) -> Result<String, String> {
+    async fn resolve_client_ip(&self) -> Result<String, String> {
         if let Some(ip) = self
             .env
             .get("NAMECHEAP_CLIENT_IP")
@@ -237,12 +247,15 @@ impl NamecheapClient {
             return Ok(ip.clone());
         }
 
-        let res = self.transport.request(
-            "GET",
-            "https://api.ipify.org",
-            &[("format".to_string(), "text".to_string())],
-            &[],
-        )?;
+        let res = self
+            .transport
+            .request(
+                "GET",
+                "https://api.ipify.org",
+                &[("format".to_string(), "text".to_string())],
+                &[],
+            )
+            .await?;
         if res.status < 200 || res.status >= 300 {
             return Err(format!(
                 "NAMECHEAP_CLIENT_IP is not set and auto-detect failed (HTTP {}). Set NAMECHEAP_CLIENT_IP to your whitelisted IPv4 address.",
@@ -261,14 +274,14 @@ impl NamecheapClient {
         Ok(ip)
     }
 
-    pub fn call(
+    pub async fn call(
         &self,
         command: &str,
         extra_params: &[(String, String)],
         post: bool,
     ) -> Result<ApiResponseData, String> {
         let (api_user, api_key, user_name) = self.get_credentials()?;
-        let client_ip = self.resolve_client_ip()?;
+        let client_ip = self.resolve_client_ip().await?;
 
         let mut params = vec![
             ("ApiUser".to_string(), api_user),
@@ -291,7 +304,10 @@ impl NamecheapClient {
 
         let url = self.endpoint();
         let method = if post { "POST" } else { "GET" };
-        let res = self.transport.request(method, &url, &params, &headers)?;
+        let res = self
+            .transport
+            .request(method, &url, &params, &headers)
+            .await?;
 
         if res.status < 200 || res.status >= 300 {
             let preview: String = res.body.chars().take(300).collect();

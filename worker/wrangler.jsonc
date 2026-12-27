@@ -1,0 +1,14 @@
+// Run from this directory: npx wrangler deploy
+// Requires worker-build on PATH: cargo install worker-build@0.8.0
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "namecheap-domain-tools-mcp",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-11-01",
+  "observability": {
+    "enabled": true
+  },
+  "build": {
+    "command": "bash build.sh"
+  }
+}
