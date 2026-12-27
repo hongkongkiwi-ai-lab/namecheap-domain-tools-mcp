@@ -46,7 +46,7 @@ fn run_stdio(client: &NamecheapClient) {
             }
         };
 
-        if let Some(res) = handle_message(client, &msg) {
+        if let Some(res) = futures_executor::block_on(handle_message(client, &msg)) {
             let _ = writeln!(out, "{res}");
             let _ = out.flush();
         }
@@ -114,7 +114,7 @@ fn main() -> ExitCode {
             println!("{pretty}");
             ExitCode::SUCCESS
         }
-        Command::Call { tool, args } => match dispatch_tool(&client, &tool, &args) {
+        Command::Call { tool, args } => match futures_executor::block_on(dispatch_tool(&client, &tool, &args)) {
             Ok(data) => {
                 let pretty = serde_json::to_string_pretty(&data)
                     .unwrap_or_else(|_| data.to_string());
@@ -154,8 +154,9 @@ mod tests {
         handler: Box<dyn Fn(&RecordedCall) -> HttpResponse + Send + Sync>,
     }
 
+    #[async_trait::async_trait]
     impl HttpTransport for MockTransport {
-        fn request(
+        async fn request(
             &self,
             method: &str,
             url: &str,
@@ -232,7 +233,7 @@ mod tests {
         };
 
         let client = NamecheapClient::new(base_env(), Box::new(transport));
-        let res = dispatch_tool(
+        let res = futures_executor::block_on(dispatch_tool(
             &client,
             "dns",
             &json!({
@@ -243,7 +244,7 @@ mod tests {
                     { "name": "api", "type": "A", "address": "3.3.3.3", "ttl": 300 }
                 ]
             }),
-        )
+        ))
         .unwrap();
 
         assert_eq!(res["isSuccess"], json!(true));
@@ -312,9 +313,9 @@ mod tests {
             handler: Box::new(|_| unreachable!()),
         };
         let client = NamecheapClient::new(base_env(), Box::new(transport));
-        let err = dispatch_tool(&client, "domains", &json!({ "action": "register", "domain": "new.com" })).unwrap_err();
+        let err = futures_executor::block_on(dispatch_tool(&client, "domains", &json!({ "action": "register", "domain": "new.com" }))).unwrap_err();
         assert!(err.contains("disabled for safety"));
-        let err = dispatch_tool(&client, "domains", &json!({ "action": "renew", "domain": "new.com" })).unwrap_err();
+        let err = futures_executor::block_on(dispatch_tool(&client, "domains", &json!({ "action": "renew", "domain": "new.com" }))).unwrap_err();
         assert!(err.contains("disabled for safety"));
     }
 
@@ -335,7 +336,7 @@ mod tests {
         env.insert("NAMECHEAP_PROXY_TOKEN".into(), "tok-123".into());
         let client = NamecheapClient::new(env, Box::new(transport));
 
-        let res = dispatch_tool(&client, "account", &json!({ "action": "balances" })).unwrap();
+        let res = futures_executor::block_on(dispatch_tool(&client, "account", &json!({ "action": "balances" }))).unwrap();
         assert_eq!(res["availableBalance"], json!("42.50"));
 
         let recorded = calls.lock().unwrap();
@@ -354,15 +355,15 @@ mod tests {
         };
         let client = NamecheapClient::new(HashMap::new(), Box::new(transport));
 
-        let init = handle_message(
+        let init = futures_executor::block_on(handle_message(
             &client,
             &json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26" } }),
-        )
+        ))
         .unwrap();
         assert_eq!(init["result"]["protocolVersion"], json!("2025-03-26"));
         assert_eq!(init["result"]["serverInfo"]["name"], json!("namecheap-domain-tools-mcp"));
 
-        let list = handle_message(&client, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).unwrap();
+        let list = futures_executor::block_on(handle_message(&client, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }))).unwrap();
         let names: Vec<&str> = list["result"]["tools"]
             .as_array()
             .unwrap()
@@ -371,10 +372,10 @@ mod tests {
             .collect();
         assert_eq!(names, vec!["domains", "dns", "security", "transfers", "account"]);
 
-        let err = handle_message(
+        let err = futures_executor::block_on(handle_message(
             &client,
             &json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "account", "arguments": { "action": "balances" } } }),
-        )
+        ))
         .unwrap();
         assert_eq!(err["result"]["isError"], json!(true));
         assert!(err["result"]["content"][0]["text"]
@@ -400,10 +401,10 @@ mod tests {
                 handler: Box::new(|_| unreachable!()),
             }),
         );
-        let ro_list = handle_message(
+        let ro_list = futures_executor::block_on(handle_message(
             &ro_client,
             &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
-        )
+        ))
         .unwrap();
         let ro_tools = ro_list["result"]["tools"].as_array().unwrap();
         let ro_names: Vec<&str> = ro_tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
@@ -412,11 +413,11 @@ mod tests {
             assert_eq!(t["annotations"]["readOnlyHint"], json!(true));
             assert_eq!(t["annotations"]["destructiveHint"], json!(false));
         }
-        let err = dispatch_tool(
+        let err = futures_executor::block_on(dispatch_tool(
             &ro_client,
             "dns",
             &json!({ "action": "set", "domain": "example.com", "record": { "name": "a", "type": "A", "address": "1.1.1.1" } }),
-        )
+        ))
         .unwrap_err();
         assert!(err.contains("read-only mode"));
 
@@ -424,10 +425,10 @@ mod tests {
         let mut paid_env = base_env();
         paid_env.insert("NAMECHEAP_MODE".into(), "paid".into());
         let paid_client = NamecheapClient::new(paid_env, Box::new(transport));
-        let paid_list = handle_message(
+        let paid_list = futures_executor::block_on(handle_message(
             &paid_client,
             &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
-        )
+        ))
         .unwrap();
         let paid_names: Vec<&str> = paid_list["result"]["tools"]
             .as_array()
@@ -448,10 +449,10 @@ mod tests {
         env.insert("NAMECHEAP_ENABLED_FEATURES".into(), "dns_audit,account".into());
         env.insert("NAMECHEAP_DISABLED_ACTIONS".into(), "account.address_*".into());
         let client = NamecheapClient::new(env, Box::new(transport));
-        let list = handle_message(
+        let list = futures_executor::block_on(handle_message(
             &client,
             &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
-        )
+        ))
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
@@ -471,7 +472,7 @@ mod tests {
             .collect();
         assert!(!acc_enum.iter().any(|a| a.starts_with("address_")));
 
-        let err = dispatch_tool(&client, "domains", &json!({ "action": "list" })).unwrap_err();
+        let err = futures_executor::block_on(dispatch_tool(&client, "domains", &json!({ "action": "list" }))).unwrap_err();
         assert!(err.contains("disabled"));
     }
 
@@ -486,19 +487,19 @@ mod tests {
         env.insert("NAMECHEAP_PROTECTED_DOMAINS".into(), "prod.staging.example.com".into());
         let client = NamecheapClient::new(env, Box::new(transport));
 
-        let err1 = dispatch_tool(
+        let err1 = futures_executor::block_on(dispatch_tool(
             &client,
             "dns",
             &json!({ "action": "set", "domain": "other.com", "record": { "name": "@", "type": "A", "address": "1.1.1.1" } }),
-        )
+        ))
         .unwrap_err();
         assert!(err1.contains("NAMECHEAP_ALLOWED_DOMAINS"));
 
-        let err2 = dispatch_tool(
+        let err2 = futures_executor::block_on(dispatch_tool(
             &client,
             "dns",
             &json!({ "action": "set", "domain": "prod.staging.example.com", "record": { "name": "@", "type": "A", "address": "1.1.1.1" } }),
-        )
+        ))
         .unwrap_err();
         assert!(err2.contains("NAMECHEAP_PROTECTED_DOMAINS"));
     }
@@ -524,29 +525,29 @@ mod tests {
         let client = NamecheapClient::new(env, Box::new(transport));
 
         // 1. Security audit flags +all SPF and missing DMARC/CAA
-        let audit = dispatch_tool(
+        let audit = futures_executor::block_on(dispatch_tool(
             &client,
             "dns",
             &json!({ "action": "security_audit", "domain": "example.com" }),
-        )
+        ))
         .unwrap();
         assert!(audit["score"].as_i64().unwrap() < 60);
 
         // 2. Deleting root MX without force is blocked
-        let blocked = dispatch_tool(
+        let blocked = futures_executor::block_on(dispatch_tool(
             &client,
             "dns",
             &json!({ "action": "delete", "domain": "example.com", "name": "@", "type": "MX" }),
-        )
+        ))
         .unwrap_err();
         assert!(blocked.contains("protected DNS record"));
 
         // 3. dryRun previews protected impact without writing
-        let dry = dispatch_tool(
+        let dry = futures_executor::block_on(dispatch_tool(
             &client,
             "dns",
             &json!({ "action": "delete", "domain": "example.com", "name": "@", "type": "MX", "dryRun": true }),
-        )
+        ))
         .unwrap();
         assert_eq!(dry["dryRun"], json!(true));
         assert_eq!(dry["protectedImpacts"].as_array().unwrap().len(), 1);
@@ -563,19 +564,19 @@ mod tests {
         env.insert("NAMECHEAP_MAX_PURCHASE_USD".into(), "20".into());
         let client = NamecheapClient::new(env, Box::new(transport));
 
-        let err = dispatch_tool(
+        let err = futures_executor::block_on(dispatch_tool(
             &client,
             "billing",
             &json!({ "action": "domain_register", "domain": "expensive.com", "premiumPrice": "150.00" }),
-        )
+        ))
         .unwrap_err();
         assert!(err.contains("NAMECHEAP_MAX_PURCHASE_USD"));
 
-        let unlock_err = dispatch_tool(
+        let unlock_err = futures_executor::block_on(dispatch_tool(
             &client,
             "domains",
             &json!({ "action": "set_lock", "domain": "example.com", "locked": false }),
-        )
+        ))
         .unwrap_err();
         assert!(unlock_err.contains("NAMECHEAP_ALLOW_UNLOCK=1"));
     }

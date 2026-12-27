@@ -5,12 +5,31 @@ edition = "2024"
 description = "Fast Rust stdio MCP server for Namecheap domains, safe merge-write DNS, email forwarding, pricing, and account tools."
 license = "MIT"
 
+[lib]
+name = "namecheap_domain_tools_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "namecheap-domain-tools-mcp"
+path = "src/main.rs"
+required-features = ["native"]
+
+[features]
+default = ["native"]
+native = [
+  "dep:futures-executor",
+  "dep:tiny_http",
+  "dep:ureq",
+]
+
 [dependencies]
+async-trait = "0.1"
+futures-executor = { version = "0.3", optional = true }
 roxmltree = "0.20"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tiny_http = "0.12"
-ureq = { version = "3", features = ["socks-proxy"] }
+tiny_http = { version = "0.12", optional = true }
+ureq = { version = "3", features = ["socks-proxy"], optional = true }
 
 [profile.release]
 lto = true

@@ -145,7 +145,7 @@ struct CurrentDns {
     warnings: Vec<Value>,
 }
 
-fn fetch_dns_hosts(client: &NamecheapClient, raw_domain: &str) -> Result<CurrentDns, String> {
+async fn fetch_dns_hosts(client: &NamecheapClient, raw_domain: &str) -> Result<CurrentDns, String> {
     let parts = split_domain(raw_domain)?;
     let resp = client.call(
         "namecheap.domains.dns.getHosts",
@@ -154,7 +154,7 @@ fn fetch_dns_hosts(client: &NamecheapClient, raw_domain: &str) -> Result<Current
             ("TLD".to_string(), parts.tld.clone()),
         ],
         false,
-    )?;
+    ).await?;
     let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
     let cmd = find_child(doc.root_element(), "CommandResponse")
         .ok_or_else(|| "Missing CommandResponse".to_string())?;
@@ -191,7 +191,7 @@ fn fetch_dns_hosts(client: &NamecheapClient, raw_domain: &str) -> Result<Current
     })
 }
 
-fn write_dns_hosts(
+async fn write_dns_hosts(
     client: &NamecheapClient,
     sld: &str,
     tld: &str,
@@ -220,7 +220,7 @@ fn write_dns_hosts(
         }
     }
 
-    let resp = client.call("namecheap.domains.dns.setHosts", &params, true)?;
+    let resp = client.call("namecheap.domains.dns.setHosts", &params, true).await?;
     let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
     let is_success = find_child(doc.root_element(), "CommandResponse")
         .and_then(|c| find_child(c, "DomainDNSSetHostsResult"))
@@ -327,7 +327,7 @@ pub fn filter_deleted_dns_records(
     (kept, removed)
 }
 
-pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
+pub async fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
     let action = arg_str(args, "action").ok_or_else(|| "`action` is required.".to_string())?;
     let dry_run = arg_bool(args, "dryRun").unwrap_or(false);
 
@@ -344,7 +344,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
             if let Some(s) = arg_str(args, "sortBy") {
                 params.push(("SortBy".to_string(), s.to_string()));
             }
-            let resp = client.call("namecheap.domains.getList", &params, false)?;
+            let resp = client.call("namecheap.domains.getList", &params, false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let cmd = find_child(doc.root_element(), "CommandResponse")
                 .ok_or_else(|| "Missing CommandResponse".to_string())?;
@@ -386,7 +386,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 "namecheap.domains.getInfo",
                 &[("DomainName".to_string(), domain.to_string())],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let info = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainGetInfoResult"));
@@ -432,7 +432,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                     "namecheap.domains.getRegistrarLock",
                     &[("DomainName".to_string(), domain.to_string())],
                     false,
-                ) {
+                ).await {
                     Ok(lock_resp) => {
                         if let Ok(ldoc) = Document::parse(&lock_resp.raw_xml) {
                             let locked = find_child(ldoc.root_element(), "CommandResponse")
@@ -453,7 +453,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                     "namecheap.domains.getContacts",
                     &[("DomainName".to_string(), domain.to_string())],
                     false,
-                )?;
+                ).await?;
                 let c_doc = Document::parse(&c_resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
                 out.insert("contacts".into(), parse_contacts_xml(&c_doc));
             }
@@ -479,7 +479,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 "namecheap.domains.check",
                 &[("DomainList".to_string(), list.join(","))],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let results: Vec<Value> = find_child(doc.root_element(), "CommandResponse")
                 .map(|c| {
@@ -504,7 +504,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
         }
 
         "tld_list" => {
-            let resp = client.call("namecheap.domains.getTldList", &[], false)?;
+            let resp = client.call("namecheap.domains.getTldList", &[], false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let filter = arg_str(args, "search").map(|s| s.to_ascii_lowercase());
             let mut tlds: Vec<Value> = find_child(doc.root_element(), "CommandResponse")
@@ -551,7 +551,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 "namecheap.domains.dns.getList",
                 &[("SLD".into(), parts.sld), ("TLD".into(), parts.tld)],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let r = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainDNSGetListResult"));
@@ -585,7 +585,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                     "namecheap.domains.dns.setDefault",
                     &[("SLD".into(), parts.sld), ("TLD".into(), parts.tld)],
                     false,
-                )?;
+                ).await?;
                 let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
                 let updated = find_child(doc.root_element(), "CommandResponse")
                     .and_then(|c| find_child(c, "DomainDNSSetDefaultResult"))
@@ -621,7 +621,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                     ("Nameservers".into(), ns.join(",")),
                 ],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let updated = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainDNSSetCustomResult"))
@@ -656,7 +656,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                     ("LockAction".into(), if locked { "LOCK" } else { "UNLOCK" }.to_string()),
                 ],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainSetRegistrarLockResult"))
@@ -677,7 +677,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
             }
             let mut params = vec![("DomainName".to_string(), domain.to_string())];
             params.extend(flatten_contacts(contacts));
-            let resp = client.call("namecheap.domains.setContacts", &params, true)?;
+            let resp = client.call("namecheap.domains.setContacts", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainSetContactResult"))
@@ -699,7 +699,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
             ];
             match action {
                 "ns_get" => {
-                    let resp = client.call("namecheap.domains.ns.getInfo", &params, false)?;
+                    let resp = client.call("namecheap.domains.ns.getInfo", &params, false).await?;
                     let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
                     let res = find_child(doc.root_element(), "CommandResponse")
                         .and_then(|c| find_child(c, "DomainNSInfoResult"))
@@ -715,7 +715,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                         return Ok(json!({ "dryRun": true, "action": "ns_create", "domain": domain, "nameserver": nameserver, "ip": ip }));
                     }
                     params.push(("IP".into(), ip.to_string()));
-                    let resp = client.call("namecheap.domains.ns.create", &params, true)?;
+                    let resp = client.call("namecheap.domains.ns.create", &params, true).await?;
                     let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
                     let res = find_child(doc.root_element(), "CommandResponse")
                         .and_then(|c| find_child(c, "DomainNSCreateResult"))
@@ -734,7 +734,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                     }
                     params.push(("OldIP".into(), old_ip.to_string()));
                     params.push(("IP".into(), ip.to_string()));
-                    let resp = client.call("namecheap.domains.ns.update", &params, true)?;
+                    let resp = client.call("namecheap.domains.ns.update", &params, true).await?;
                     let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
                     let res = find_child(doc.root_element(), "CommandResponse")
                         .and_then(|c| find_child(c, "DomainNSUpdateResult"))
@@ -747,7 +747,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                     if dry_run {
                         return Ok(json!({ "dryRun": true, "action": "ns_delete", "domain": domain, "nameserver": nameserver }));
                     }
-                    let resp = client.call("namecheap.domains.ns.delete", &params, true)?;
+                    let resp = client.call("namecheap.domains.ns.delete", &params, true).await?;
                     let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
                     let res = find_child(doc.root_element(), "CommandResponse")
                         .and_then(|c| find_child(c, "DomainNSDeleteResult"))
@@ -763,7 +763,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 .ok_or_else(|| "`domain` is required for action `register`.".to_string())?;
             let years = arg_u64(args, "years").unwrap_or(1);
             let explicit_price = arg_str(args, "premiumPrice").and_then(|s| s.parse::<f64>().ok());
-            let est = check_domain_purchase_cap(client, "domains.register", domain, "REGISTER", years, explicit_price)?;
+            let est = check_domain_purchase_cap(client, "domains.register", domain, "REGISTER", years, explicit_price).await?;
             if dry_run {
                 return Ok(json!({
                     "dryRun": true,
@@ -780,7 +780,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 let template = if let Some(t) = arg_str(args, "contactTemplateDomain") {
                     t.to_string()
                 } else {
-                    let list = handle_domains(client, &json!({ "action": "list", "pageSize": 10 }))?;
+                    let list = Box::pin(handle_domains(client, &json!({ "action": "list", "pageSize": 10 }))).await?;
                     list.get("domains")
                         .and_then(|v| v.as_array())
                         .and_then(|arr| arr.first())
@@ -796,7 +796,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                     "namecheap.domains.getContacts",
                     &[("DomainName".into(), template)],
                     false,
-                )?;
+                ).await?;
                 let c_doc = Document::parse(&c_resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
                 parse_contacts_xml(&c_doc)
             };
@@ -825,7 +825,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
             }
             params.extend(flatten_contacts(&contacts));
 
-            let resp = client.call("namecheap.domains.create", &params, true)?;
+            let resp = client.call("namecheap.domains.create", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let r = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainCreateResult"));
@@ -845,7 +845,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 .ok_or_else(|| "`domain` is required for action `renew`.".to_string())?;
             let years = arg_u64(args, "years").unwrap_or(1);
             let explicit_price = arg_str(args, "premiumPrice").and_then(|s| s.parse::<f64>().ok());
-            let est = check_domain_purchase_cap(client, "domains.renew", domain, "RENEW", years, explicit_price)?;
+            let est = check_domain_purchase_cap(client, "domains.renew", domain, "RENEW", years, explicit_price).await?;
             if dry_run {
                 return Ok(json!({
                     "dryRun": true,
@@ -868,7 +868,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
             if let Some(p) = arg_str(args, "premiumPrice") {
                 params.push(("PremiumPrice".into(), p.to_string()));
             }
-            let resp = client.call("namecheap.domains.renew", &params, true)?;
+            let resp = client.call("namecheap.domains.renew", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let r = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainRenewResult"));
@@ -887,7 +887,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 .ok_or_else(|| "`domain` is required for action `reactivate`.".to_string())?;
             let years = arg_u64(args, "years").unwrap_or(1);
             let explicit_price = arg_str(args, "premiumPrice").and_then(|s| s.parse::<f64>().ok());
-            let est = check_domain_purchase_cap(client, "domains.reactivate", domain, "REACTIVATE", years, explicit_price)?;
+            let est = check_domain_purchase_cap(client, "domains.reactivate", domain, "REACTIVATE", years, explicit_price).await?;
             if dry_run {
                 return Ok(json!({
                     "dryRun": true,
@@ -910,7 +910,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
             if let Some(p) = arg_str(args, "premiumPrice") {
                 params.push(("PremiumPrice".into(), p.to_string()));
             }
-            let resp = client.call("namecheap.domains.reactivate", &params, true)?;
+            let resp = client.call("namecheap.domains.reactivate", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let r = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainReactivateResult"));
@@ -928,7 +928,7 @@ pub fn handle_domains(client: &NamecheapClient, args: &Value) -> Result<Value, S
     }
 }
 
-fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
+async fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
     let action = arg_str(args, "action").ok_or_else(|| "`action` is required.".to_string())?;
     let dry_run = arg_bool(args, "dryRun").unwrap_or(false);
     let force = arg_bool(args, "force").unwrap_or(false);
@@ -946,7 +946,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
         let backup = client.policy().load_dns_backup(backup_ref)?;
         let domain = arg_str(args, "domain").unwrap_or(&backup.domain);
         client.policy().check_dns_write("dns.restore_backup", domain, false)?;
-        let current = fetch_dns_hosts(client, domain)?;
+        let current = fetch_dns_hosts(client, domain).await?;
         let diff = diff_dns_records(&current.records, &backup.records);
         let protected = find_protected_record_impacts(&current.records, &backup.records);
         if dry_run {
@@ -977,7 +977,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
             &current.tld,
             &backup.records,
             email_type.as_deref(),
-        )?;
+        ).await?;
         return Ok(json!({
             "domain": current.domain,
             "restoredFrom": backup.id,
@@ -994,7 +994,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
 
     match action {
         "get" => {
-            let current = fetch_dns_hosts(client, domain)?;
+            let current = fetch_dns_hosts(client, domain).await?;
             Ok(json!({
                 "domain": current.domain,
                 "isUsingOurDns": current.is_using_our_dns,
@@ -1005,7 +1005,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
         }
 
         "security_audit" => {
-            let current = fetch_dns_hosts(client, domain)?;
+            let current = fetch_dns_hosts(client, domain).await?;
             let mut audit = audit_dns_security(&current.domain, &current.records);
             if let Some(obj) = audit.as_object_mut() {
                 obj.insert("isUsingOurDns".into(), json!(current.is_using_our_dns));
@@ -1020,7 +1020,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
                 .ok_or_else(|| "`preset` (`caa`, `spf`, `dmarc`, or `parked_email`) is required.".to_string())?;
             client.policy().check_dns_write("dns.apply_security_preset", domain, false)?;
             let incoming = build_security_preset_records(domain, preset, args)?;
-            let current = fetch_dns_hosts(client, domain)?;
+            let current = fetch_dns_hosts(client, domain).await?;
             let merged = merge_dns_records(&current.records, &incoming)?;
             let diff = diff_dns_records(&current.records, &merged);
             let protected = find_protected_record_impacts(&current.records, &merged);
@@ -1052,7 +1052,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
                 &current.tld,
                 &merged,
                 email_type.as_deref(),
-            )?;
+            ).await?;
             Ok(json!({
                 "domain": current.domain,
                 "preset": preset,
@@ -1076,7 +1076,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
             if incoming.is_empty() {
                 return Err("Provide `record` or `records` array for `dns` action `set`.".to_string());
             }
-            let current = fetch_dns_hosts(client, domain)?;
+            let current = fetch_dns_hosts(client, domain).await?;
             let merged = merge_dns_records(&current.records, &incoming)?;
             let diff = diff_dns_records(&current.records, &merged);
             let protected = find_protected_record_impacts(&current.records, &merged);
@@ -1106,7 +1106,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
                 &current.tld,
                 &merged,
                 email_type.as_deref(),
-            )?;
+            ).await?;
             Ok(json!({
                 "domain": current.domain,
                 "isSuccess": ok,
@@ -1136,7 +1136,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
                 return Err("Provide `hostId`, `name`/`type`, `record`, or `records` to delete.".to_string());
             };
 
-            let current = fetch_dns_hosts(client, domain)?;
+            let current = fetch_dns_hosts(client, domain).await?;
             let (kept, removed) = filter_deleted_dns_records(&current.records, &targets);
             if removed.is_empty() {
                 return Ok(json!({
@@ -1176,7 +1176,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
                 &current.tld,
                 &kept,
                 email_type.as_deref(),
-            )?;
+            ).await?;
             Ok(json!({
                 "domain": current.domain,
                 "isSuccess": ok,
@@ -1196,7 +1196,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
                 .and_then(|v| v.as_array())
                 .ok_or_else(|| "`records` array is required for `dns` action `replace`.".to_string())?;
             let records = merge_dns_records(&[], raw_records)?;
-            let current = fetch_dns_hosts(client, domain)?;
+            let current = fetch_dns_hosts(client, domain).await?;
             let diff = diff_dns_records(&current.records, &records);
             let protected = find_protected_record_impacts(&current.records, &records);
             if dry_run {
@@ -1225,7 +1225,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
                 &current.tld,
                 &records,
                 email_type.as_deref(),
-            )?;
+            ).await?;
             Ok(json!({
                 "domain": current.domain,
                 "isSuccess": ok,
@@ -1242,7 +1242,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
                 "namecheap.domains.dns.getEmailForwarding",
                 &[("DomainName".into(), domain.to_string())],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let rules: Vec<Value> = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainDNSGetEmailForwardingResult"))
@@ -1287,7 +1287,7 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
             if dry_run {
                 return Ok(json!({ "dryRun": true, "domain": domain, "ruleCount": rules.len(), "rules": rules }));
             }
-            let resp = client.call("namecheap.domains.dns.setEmailForwarding", &params, true)?;
+            let resp = client.call("namecheap.domains.dns.setEmailForwarding", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainDNSSetEmailForwardingResult"))
@@ -1305,16 +1305,16 @@ fn handle_dns(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
     }
 }
 
-fn handle_account(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
+async fn handle_account(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
     let action = arg_str(args, "action").ok_or_else(|| "`action` is required.".to_string())?;
 
     match action {
         "security_policy" => Ok(client.policy().summary()),
         "address_list" | "address_get" | "address_create" | "address_update" | "address_delete" | "address_set_default" => {
-            handle_address_action(client, action, args)
+            handle_address_action(client, action, args).await
         }
         "balances" => {
-            let resp = client.call("namecheap.users.getBalances", &[], false)?;
+            let resp = client.call("namecheap.users.getBalances", &[], false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let r = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "UserGetBalancesResult"));
@@ -1338,7 +1338,7 @@ fn handle_account(client: &NamecheapClient, args: &Value) -> Result<Value, Strin
             if let Some(p) = arg_str(args, "tld").or_else(|| arg_str(args, "productName")) {
                 params.push(("ProductName".into(), p.to_string()));
             }
-            let resp = client.call("namecheap.users.getPricing", &params, false)?;
+            let resp = client.call("namecheap.users.getPricing", &params, false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let pricing = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "UserGetPricingResult"))
@@ -1356,7 +1356,7 @@ fn handle_account(client: &NamecheapClient, args: &Value) -> Result<Value, Strin
             if let Some(s) = arg_str(args, "search") {
                 params.push(("SearchTerm".into(), s.to_string()));
             }
-            let resp = client.call("namecheap.ssl.getList", &params, false)?;
+            let resp = client.call("namecheap.ssl.getList", &params, false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let certs: Vec<Value> = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "SSLListResult"))
@@ -1369,7 +1369,7 @@ fn handle_account(client: &NamecheapClient, args: &Value) -> Result<Value, Strin
     }
 }
 
-pub fn dispatch_tool(client: &NamecheapClient, name: &str, args: &Value) -> Result<Value, String> {
+pub async fn dispatch_tool(client: &NamecheapClient, name: &str, args: &Value) -> Result<Value, String> {
     let action = arg_str(args, "action").unwrap_or("");
     let domain = arg_str(args, "domain");
     let dry_run = arg_bool(args, "dryRun").unwrap_or(false);
@@ -1382,12 +1382,12 @@ pub fn dispatch_tool(client: &NamecheapClient, name: &str, args: &Value) -> Resu
     }
 
     let result = match name {
-        "domains" => handle_domains(client, args),
-        "dns" => handle_dns(client, args),
-        "security" => handle_security(client, args),
-        "transfers" => handle_transfers(client, args),
-        "account" => handle_account(client, args),
-        "billing" => handle_billing(client, args),
+        "domains" => handle_domains(client, args).await,
+        "dns" => handle_dns(client, args).await,
+        "security" => handle_security(client, args).await,
+        "transfers" => handle_transfers(client, args).await,
+        "account" => handle_account(client, args).await,
+        "billing" => handle_billing(client, args).await,
         other => Err(format!("Unknown tool \"{other}\".")),
     };
 

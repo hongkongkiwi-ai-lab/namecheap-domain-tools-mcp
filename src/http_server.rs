@@ -186,7 +186,7 @@ fn handle_request(mut request: Request, client: &NamecheapClient, api_key: Optio
                 }
             };
 
-            match handle_message(client, &msg) {
+            match futures_executor::block_on(handle_message(client, &msg)) {
                 Some(resp_json) => {
                     let _ = request.respond(json_response(200, &resp_json));
                 }
@@ -237,8 +237,9 @@ mod tests {
     use std::collections::HashMap;
 
     struct DummyTransport;
+    #[async_trait::async_trait]
     impl HttpTransport for DummyTransport {
-        fn request(
+        async fn request(
             &self,
             _method: &str,
             _url: &str,

@@ -11,7 +11,7 @@ fn arg_f64(args: &Value, key: &str) -> Option<f64> {
     })
 }
 
-fn estimate_purchase_usd(
+async fn estimate_purchase_usd(
     client: &NamecheapClient,
     product_type: &str,
     product_category: &str,
@@ -30,7 +30,7 @@ fn estimate_purchase_usd(
         ("ActionName".into(), action_name.to_string()),
         ("ProductName".into(), product_name.to_string()),
     ];
-    let resp = client.call("namecheap.users.getPricing", &params, false).ok()?;
+    let resp = client.call("namecheap.users.getPricing", &params, false).await.ok()?;
     let doc = Document::parse(&resp.raw_xml).ok()?;
     for node in doc.descendants() {
         if node.is_element() && node.tag_name().name().eq_ignore_ascii_case("Price") {
@@ -51,7 +51,7 @@ fn estimate_purchase_usd(
     None
 }
 
-pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
+pub async fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
     let action = arg_str(args, "action").ok_or_else(|| "`action` is required.".to_string())?;
     let dry_run = arg_bool(args, "dryRun").unwrap_or(false);
 
@@ -66,7 +66,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
             if let Some(t) = arg_str(args, "search") {
                 params.push(("SearchTerm".into(), t.to_string()));
             }
-            let resp = client.call("namecheap.whoisguard.getList", &params, false)?;
+            let resp = client.call("namecheap.whoisguard.getList", &params, false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let list = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "WhoisguardGetListResult"))
@@ -89,7 +89,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
                 "namecheap.whoisguard.enable",
                 &[("WhoisguardID".into(), id.to_string()), ("ForwardedToEmail".into(), email.to_string())],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "WhoisguardEnableResult"))
@@ -110,7 +110,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
                 "namecheap.whoisguard.disable",
                 &[("WhoisguardID".into(), id.to_string())],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "WhoisguardDisableResult"))
@@ -138,7 +138,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
             if dry_run {
                 return Ok(json!({ "dryRun": true, "action": "whoisguard_allot", "whoisguardId": id, "domain": domain }));
             }
-            let resp = client.call("namecheap.whoisguard.allot", &params, true)?;
+            let resp = client.call("namecheap.whoisguard.allot", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let res = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "WhoisguardAllotResult"))
@@ -159,7 +159,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
                 "namecheap.whoisguard.unallot",
                 &[("WhoisguardID".into(), id.to_string())],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "WhoisguardUnallotResult"))
@@ -180,7 +180,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
                 "namecheap.whoisguard.changeEmailAddress",
                 &[("WhoisguardID".into(), id.to_string())],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let res = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "WhoisguardChangeEmailAddressResult"))
@@ -199,7 +199,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
             if let Some(s) = arg_str(args, "search") {
                 params.push(("SearchTerm".into(), s.to_string()));
             }
-            let resp = client.call("namecheap.ssl.getList", &params, false)?;
+            let resp = client.call("namecheap.ssl.getList", &params, false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let certs: Vec<Value> = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "SSLListResult"))
@@ -218,7 +218,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
             if let Some(rt) = arg_str(args, "returnType") {
                 params.push(("Returntype".into(), rt.to_string()));
             }
-            let resp = client.call("namecheap.ssl.getInfo", &params, false)?;
+            let resp = client.call("namecheap.ssl.getInfo", &params, false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let info = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "SSLGetInfoResult"))
@@ -234,7 +234,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
             if let Some(ct) = arg_str(args, "certificateType") {
                 params.push(("CertificateType".into(), ct.to_string()));
             }
-            let resp = client.call("namecheap.ssl.parseCSR", &params, true)?;
+            let resp = client.call("namecheap.ssl.parseCSR", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let parsed = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "SSLParseCSRResult"))
@@ -254,7 +254,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
                     ("CertificateType".into(), cert_type.to_string()),
                 ],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let list = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "GetApproverEmailListResult"))
@@ -274,7 +274,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
                 "namecheap.ssl.resendApproverEmail",
                 &[("CertificateID".into(), cert_id.to_string())],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "SSLResendApproverEmailResult"))
@@ -316,7 +316,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
             } else {
                 "namecheap.ssl.reissue"
             };
-            let resp = client.call(cmd, &params, true)?;
+            let resp = client.call(cmd, &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let tag = if action == "ssl_activate" {
                 "SSLActivateResult"
@@ -346,7 +346,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
                     ("CertificateType".into(), cert_type.to_string()),
                 ],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "RevokeCertificateResult"))
@@ -359,7 +359,7 @@ pub fn handle_security(client: &NamecheapClient, args: &Value) -> Result<Value, 
     }
 }
 
-pub fn handle_transfers(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
+pub async fn handle_transfers(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
     let action = arg_str(args, "action").ok_or_else(|| "`action` is required.".to_string())?;
     let dry_run = arg_bool(args, "dryRun").unwrap_or(false);
 
@@ -376,7 +376,7 @@ pub fn handle_transfers(client: &NamecheapClient, args: &Value) -> Result<Value,
             if let Some(s) = arg_str(args, "sortBy") {
                 params.push(("SortBy".into(), s.to_string()));
             }
-            let resp = client.call("namecheap.domains.transfer.getList", &params, false)?;
+            let resp = client.call("namecheap.domains.transfer.getList", &params, false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let transfers: Vec<Value> = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "TransferGetListResult"))
@@ -392,7 +392,7 @@ pub fn handle_transfers(client: &NamecheapClient, args: &Value) -> Result<Value,
                 "namecheap.domains.transfer.getStatus",
                 &[("TransferID".into(), id.to_string())],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let status = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainTransferGetStatusResult"))
@@ -416,7 +416,7 @@ pub fn handle_transfers(client: &NamecheapClient, args: &Value) -> Result<Value,
                     ("Resubmit".into(), if resubmit { "true" } else { "false" }.into()),
                 ],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainTransferUpdateStatusResult"))
@@ -440,7 +440,7 @@ pub fn handle_transfers(client: &NamecheapClient, args: &Value) -> Result<Value,
                 &parts.tld,
                 years,
                 arg_f64(args, "premiumPrice"),
-            );
+            ).await;
             client.policy().check_transfer(domain, est)?;
 
             let mut params = vec![
@@ -469,7 +469,7 @@ pub fn handle_transfers(client: &NamecheapClient, args: &Value) -> Result<Value,
                     "estimatedUsd": est,
                 }));
             }
-            let resp = client.call("namecheap.domains.transfer.create", &params, true)?;
+            let resp = client.call("namecheap.domains.transfer.create", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let res = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "DomainTransferCreateResult"))
@@ -482,7 +482,7 @@ pub fn handle_transfers(client: &NamecheapClient, args: &Value) -> Result<Value,
     }
 }
 
-pub fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
+pub async fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, String> {
     let action = arg_str(args, "action").ok_or_else(|| "`action` is required.".to_string())?;
     let dry_run = arg_bool(args, "dryRun").unwrap_or(false);
 
@@ -492,28 +492,28 @@ pub fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, S
             if let Some(obj) = forwarded.as_object_mut() {
                 obj.insert("action".into(), json!("register"));
             }
-            handle_domains(client, &forwarded)
+            handle_domains(client, &forwarded).await
         }
         "domain_renew" => {
             let mut forwarded = args.clone();
             if let Some(obj) = forwarded.as_object_mut() {
                 obj.insert("action".into(), json!("renew"));
             }
-            handle_domains(client, &forwarded)
+            handle_domains(client, &forwarded).await
         }
         "domain_reactivate" => {
             let mut forwarded = args.clone();
             if let Some(obj) = forwarded.as_object_mut() {
                 obj.insert("action".into(), json!("reactivate"));
             }
-            handle_domains(client, &forwarded)
+            handle_domains(client, &forwarded).await
         }
         "domain_transfer" => {
             let mut forwarded = args.clone();
             if let Some(obj) = forwarded.as_object_mut() {
                 obj.insert("action".into(), json!("create"));
             }
-            handle_transfers(client, &forwarded)
+            handle_transfers(client, &forwarded).await
         }
         "ssl_create" => {
             let years = arg_u64(args, "years").unwrap_or(1);
@@ -526,7 +526,7 @@ pub fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 ssl_type,
                 years,
                 arg_f64(args, "estimatedPriceUsd"),
-            );
+            ).await;
             client.policy().check_purchase("billing.ssl_create", None, est)?;
             let mut params = vec![
                 ("Years".into(), years.to_string()),
@@ -541,7 +541,7 @@ pub fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, S
             if dry_run {
                 return Ok(json!({ "dryRun": true, "action": "ssl_create", "type": ssl_type, "years": years, "estimatedUsd": est }));
             }
-            let resp = client.call("namecheap.ssl.create", &params, true)?;
+            let resp = client.call("namecheap.ssl.create", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let res = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "SSLCreateResult"))
@@ -562,7 +562,7 @@ pub fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, S
                 ssl_type,
                 years,
                 arg_f64(args, "estimatedPriceUsd"),
-            );
+            ).await;
             client.policy().check_purchase("billing.ssl_renew", None, est)?;
             let mut params = vec![
                 ("CertificateID".into(), cert_id.to_string()),
@@ -575,7 +575,7 @@ pub fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, S
             if dry_run {
                 return Ok(json!({ "dryRun": true, "action": "ssl_renew", "certificateId": cert_id, "sslType": ssl_type, "years": years, "estimatedUsd": est }));
             }
-            let resp = client.call("namecheap.ssl.renew", &params, true)?;
+            let resp = client.call("namecheap.ssl.renew", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let res = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "SSLRenewResult"))
@@ -599,7 +599,7 @@ pub fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, S
             if dry_run {
                 return Ok(json!({ "dryRun": true, "action": "whoisguard_renew", "whoisguardId": id, "years": years }));
             }
-            let resp = client.call("namecheap.whoisguard.renew", &params, true)?;
+            let resp = client.call("namecheap.whoisguard.renew", &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let res = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "WhoisguardRenewResult"))
@@ -611,7 +611,7 @@ pub fn handle_billing(client: &NamecheapClient, args: &Value) -> Result<Value, S
     }
 }
 
-pub fn handle_address_action(
+pub async fn handle_address_action(
     client: &NamecheapClient,
     action: &str,
     args: &Value,
@@ -619,7 +619,7 @@ pub fn handle_address_action(
     let dry_run = arg_bool(args, "dryRun").unwrap_or(false);
     match action {
         "address_list" => {
-            let resp = client.call("namecheap.users.address.getList", &[], false)?;
+            let resp = client.call("namecheap.users.address.getList", &[], false).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let list: Vec<Value> = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "AddressGetListResult"))
@@ -634,7 +634,7 @@ pub fn handle_address_action(
                 "namecheap.users.address.getInfo",
                 &[("AddressId".into(), id.to_string())],
                 false,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let info = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "GetAddressInfoResult"))
@@ -673,7 +673,7 @@ pub fn handle_address_action(
             } else {
                 "namecheap.users.address.update"
             };
-            let resp = client.call(cmd, &params, true)?;
+            let resp = client.call(cmd, &params, true).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let tag = if action == "address_create" {
                 "AddressCreateResult"
@@ -697,7 +697,7 @@ pub fn handle_address_action(
                 "namecheap.users.address.delete",
                 &[("AddressId".into(), id.to_string())],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "AddressDeleteResult"))
@@ -716,7 +716,7 @@ pub fn handle_address_action(
                 "namecheap.users.address.setDefault",
                 &[("AddressId".into(), id.to_string())],
                 true,
-            )?;
+            ).await?;
             let doc = Document::parse(&resp.raw_xml).map_err(|e| format!("XML parse error: {e}"))?;
             let ok = find_child(doc.root_element(), "CommandResponse")
                 .and_then(|c| find_child(c, "AddressSetDefaultResult"))
@@ -728,7 +728,7 @@ pub fn handle_address_action(
     }
 }
 
-pub fn check_domain_purchase_cap(
+pub async fn check_domain_purchase_cap(
     client: &NamecheapClient,
     action_label: &str,
     domain: &str,
@@ -745,7 +745,7 @@ pub fn check_domain_purchase_cap(
         &parts.tld,
         years,
         explicit_price,
-    );
+    ).await;
     client.policy().check_purchase(action_label, Some(domain), est)?;
     Ok(est)
 }

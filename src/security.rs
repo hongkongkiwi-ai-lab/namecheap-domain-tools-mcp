@@ -1,7 +1,12 @@
 use std::collections::HashMap;
+#[cfg(feature = "native")]
 use std::fs::{self, OpenOptions};
+#[cfg(feature = "native")]
 use std::io::Write;
-use std::path::{Path, PathBuf};
+#[cfg(feature = "native")]
+use std::path::Path;
+use std::path::PathBuf;
+#[cfg(feature = "native")]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -171,10 +176,17 @@ fn parse_csv_list(env: &HashMap<String, String>, key: &str) -> Vec<String> {
 }
 
 pub fn unix_timestamp() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    #[cfg(feature = "native")]
+    {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    }
+    #[cfg(not(feature = "native"))]
+    {
+        0
+    }
 }
 
 pub fn matches_domain_pattern(domain: &str, pattern: &str) -> bool {
@@ -617,23 +629,31 @@ impl SecurityPolicy {
         ok: bool,
         error: Option<&str>,
     ) {
-        let Some(ref path) = self.audit_log_path else {
+        #[cfg(not(feature = "native"))]
+        {
+            let _ = (tool, action, domain, dry_run, ok, error);
             return;
-        };
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
         }
-        let entry = json!({
-            "timestampUnix": unix_timestamp(),
-            "tool": tool,
-            "action": action,
-            "domain": domain,
-            "dryRun": dry_run,
-            "ok": ok,
-            "error": error,
-        });
-        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-            let _ = writeln!(file, "{entry}");
+        #[cfg(feature = "native")]
+        {
+            let Some(ref path) = self.audit_log_path else {
+                return;
+            };
+            if let Some(parent) = path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let entry = json!({
+                "timestampUnix": unix_timestamp(),
+                "tool": tool,
+                "action": action,
+                "domain": domain,
+                "dryRun": dry_run,
+                "ok": ok,
+                "error": error,
+            });
+            if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+                let _ = writeln!(file, "{entry}");
+            }
         }
     }
 
@@ -643,108 +663,132 @@ impl SecurityPolicy {
         email_type: Option<&str>,
         records: &[DnsRecord],
     ) -> Result<Option<String>, String> {
-        let Some(ref dir) = self.backup_dir else {
+        #[cfg(not(feature = "native"))]
+        {
+            let _ = (domain, email_type, records);
             return Ok(None);
-        };
-        fs::create_dir_all(dir)
-            .map_err(|e| format!("Failed to create DNS backup dir {}: {e}", dir.display()))?;
-        let ts = unix_timestamp();
-        let safe_domain: String = domain
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
-            .collect();
-        let id = format!("{safe_domain}-{ts}");
-        let mut path = dir.join(format!("{id}.json"));
-        let mut suffix = 1u32;
-        while path.exists() {
-            path = dir.join(format!("{id}-{suffix}.json"));
-            suffix += 1;
         }
-        let final_id = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or(&id)
-            .to_string();
-        let backup = DnsZoneBackup {
-            id: final_id,
-            timestamp_unix: ts,
-            domain: domain.to_string(),
-            email_type: email_type.map(|s| s.to_string()),
-            records: records.to_vec(),
-        };
-        let content = serde_json::to_string_pretty(&backup)
-            .map_err(|e| format!("Failed to serialize DNS backup: {e}"))?;
-        fs::write(&path, content)
-            .map_err(|e| format!("Failed to write DNS backup {}: {e}", path.display()))?;
-        Ok(Some(path.display().to_string()))
+        #[cfg(feature = "native")]
+        {
+            let Some(ref dir) = self.backup_dir else {
+                return Ok(None);
+            };
+            fs::create_dir_all(dir)
+                .map_err(|e| format!("Failed to create DNS backup dir {}: {e}", dir.display()))?;
+            let ts = unix_timestamp();
+            let safe_domain: String = domain
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
+                .collect();
+            let id = format!("{safe_domain}-{ts}");
+            let mut path = dir.join(format!("{id}.json"));
+            let mut suffix = 1u32;
+            while path.exists() {
+                path = dir.join(format!("{id}-{suffix}.json"));
+                suffix += 1;
+            }
+            let final_id = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&id)
+                .to_string();
+            let backup = DnsZoneBackup {
+                id: final_id,
+                timestamp_unix: ts,
+                domain: domain.to_string(),
+                email_type: email_type.map(|s| s.to_string()),
+                records: records.to_vec(),
+            };
+            let content = serde_json::to_string_pretty(&backup)
+                .map_err(|e| format!("Failed to serialize DNS backup: {e}"))?;
+            fs::write(&path, content)
+                .map_err(|e| format!("Failed to write DNS backup {}: {e}", path.display()))?;
+            Ok(Some(path.display().to_string()))
+        }
     }
 
     pub fn list_dns_backups(&self, domain_filter: Option<&str>) -> Result<Vec<Value>, String> {
-        let Some(ref dir) = self.backup_dir else {
-            return Ok(Vec::new());
-        };
-        if !dir.exists() {
+        #[cfg(not(feature = "native"))]
+        {
+            let _ = domain_filter;
             return Ok(Vec::new());
         }
-        let mut entries: Vec<(u64, Value)> = Vec::new();
-        let read_dir = fs::read_dir(dir)
-            .map_err(|e| format!("Failed to read backup dir {}: {e}", dir.display()))?;
-        for entry in read_dir.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let Ok(raw) = fs::read_to_string(&path) else {
-                continue;
+        #[cfg(feature = "native")]
+        {
+            let Some(ref dir) = self.backup_dir else {
+                return Ok(Vec::new());
             };
-            let Ok(b) = serde_json::from_str::<DnsZoneBackup>(&raw) else {
-                continue;
-            };
-            if let Some(filter) = domain_filter
-                && !b.domain.eq_ignore_ascii_case(filter)
-            {
-                continue;
+            if !dir.exists() {
+                return Ok(Vec::new());
             }
-            entries.push((
-                b.timestamp_unix,
-                json!({
-                    "id": b.id,
-                    "timestampUnix": b.timestamp_unix,
-                    "domain": b.domain,
-                    "emailType": b.email_type,
-                    "recordCount": b.records.len(),
-                    "path": path.display().to_string(),
-                }),
-            ));
+            let mut entries: Vec<(u64, Value)> = Vec::new();
+            let read_dir = fs::read_dir(dir)
+                .map_err(|e| format!("Failed to read backup dir {}: {e}", dir.display()))?;
+            for entry in read_dir.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                let Ok(raw) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                let Ok(b) = serde_json::from_str::<DnsZoneBackup>(&raw) else {
+                    continue;
+                };
+                if let Some(filter) = domain_filter
+                    && !b.domain.eq_ignore_ascii_case(filter)
+                {
+                    continue;
+                }
+                entries.push((
+                    b.timestamp_unix,
+                    json!({
+                        "id": b.id,
+                        "timestampUnix": b.timestamp_unix,
+                        "domain": b.domain,
+                        "emailType": b.email_type,
+                        "recordCount": b.records.len(),
+                        "path": path.display().to_string(),
+                    }),
+                ));
+            }
+            entries.sort_by_key(|b| std::cmp::Reverse(b.0));
+            Ok(entries.into_iter().map(|(_, v)| v).collect())
         }
-        entries.sort_by_key(|b| std::cmp::Reverse(b.0));
-        Ok(entries.into_iter().map(|(_, v)| v).collect())
     }
 
     pub fn load_dns_backup(&self, backup_ref: &str) -> Result<DnsZoneBackup, String> {
-        let candidate = Path::new(backup_ref);
-        let path = if candidate.exists() {
-            candidate.to_path_buf()
-        } else if let Some(ref dir) = self.backup_dir {
-            let with_ext = if backup_ref.ends_with(".json") {
-                dir.join(backup_ref)
+        #[cfg(not(feature = "native"))]
+        {
+            let _ = backup_ref;
+            return Err("Local DNS backups are not supported in stateless Cloudflare Workers.".to_string());
+        }
+        #[cfg(feature = "native")]
+        {
+            let candidate = Path::new(backup_ref);
+            let path = if candidate.exists() {
+                candidate.to_path_buf()
+            } else if let Some(ref dir) = self.backup_dir {
+                let with_ext = if backup_ref.ends_with(".json") {
+                    dir.join(backup_ref)
+                } else {
+                    dir.join(format!("{backup_ref}.json"))
+                };
+                if with_ext.exists() {
+                    with_ext
+                } else {
+                    return Err(format!("DNS backup \"{backup_ref}\" not found."));
+                }
             } else {
-                dir.join(format!("{backup_ref}.json"))
+                return Err(format!(
+                    "DNS backups are disabled and file \"{backup_ref}\" does not exist."
+                ));
             };
-            if with_ext.exists() {
-                with_ext
-            } else {
-                return Err(format!("DNS backup \"{backup_ref}\" not found."));
-            }
-        } else {
-            return Err(format!(
-                "DNS backups are disabled and file \"{backup_ref}\" does not exist."
-            ));
-        };
-        let raw = fs::read_to_string(&path)
-            .map_err(|e| format!("Failed to read DNS backup {}: {e}", path.display()))?;
-        serde_json::from_str::<DnsZoneBackup>(&raw)
-            .map_err(|e| format!("Failed to parse DNS backup {}: {e}", path.display()))
+            let raw = fs::read_to_string(&path)
+                .map_err(|e| format!("Failed to read DNS backup {}: {e}", path.display()))?;
+            serde_json::from_str::<DnsZoneBackup>(&raw)
+                .map_err(|e| format!("Failed to parse DNS backup {}: {e}", path.display()))
+        }
     }
 }
 
