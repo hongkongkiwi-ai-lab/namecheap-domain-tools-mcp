@@ -10,16 +10,11 @@ use crate::proxy::{ProxyConfig, build_agent};
 use crate::security::SecurityPolicy;
 
 const MULTI_PART_TLDS: &[&str] = &[
-    "co.uk", "org.uk", "me.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk",
-    "com.au", "net.au", "org.au", "id.au", "asn.au",
-    "co.nz", "net.nz", "org.nz", "govt.nz",
-    "com.hk", "org.hk", "net.hk", "edu.hk", "gov.hk",
-    "com.sg", "org.sg", "net.sg",
-    "co.jp", "ne.jp", "or.jp",
-    "com.br", "net.br", "org.br",
-    "com.mx", "com.cn", "net.cn", "org.cn",
-    "co.in", "net.in", "org.in", "firm.in",
-    "co.za", "com.tw", "com.tr", "co.kr", "co.il",
+    "co.uk", "org.uk", "me.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "com.au", "net.au",
+    "org.au", "id.au", "asn.au", "co.nz", "net.nz", "org.nz", "govt.nz", "com.hk", "org.hk",
+    "net.hk", "edu.hk", "gov.hk", "com.sg", "org.sg", "net.sg", "co.jp", "ne.jp", "or.jp",
+    "com.br", "net.br", "org.br", "com.mx", "com.cn", "net.cn", "org.cn", "co.in", "net.in",
+    "org.in", "firm.in", "co.za", "com.tw", "com.tr", "co.kr", "co.il",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,12 +83,9 @@ impl UreqTransport {
 #[cfg(feature = "native")]
 impl Default for UreqTransport {
     fn default() -> Self {
-        let config = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .build();
-        Self {
-            agent: config.into(),
-        }
+        let agent = build_agent(&ProxyConfig::default())
+            .expect("default ureq agent configuration must be valid");
+        Self { agent }
     }
 }
 
@@ -162,6 +154,13 @@ impl NamecheapClient {
     #[cfg(feature = "native")]
     pub fn from_env_with_proxy(proxy_config: &ProxyConfig) -> Result<Self, String> {
         let env: HashMap<String, String> = std::env::vars().collect();
+        if let Some(proxy) = env
+            .get("NAMECHEAP_PROXY_URL")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+        {
+            validate_proxy_url(proxy)?;
+        }
         let transport = UreqTransport::from_proxy_config(proxy_config)?;
         Ok(Self::new(env, Box::new(transport)))
     }
@@ -194,14 +193,19 @@ impl NamecheapClient {
         self.env_flag("NAMECHEAP_SANDBOX")
     }
 
-    pub fn endpoint(&self) -> String {
-        if let Some(proxy) = self.env.get("NAMECHEAP_PROXY_URL").map(|s| s.trim()).filter(|s| !s.is_empty()) {
-            return proxy.trim_end_matches('/').to_string();
+    pub fn endpoint(&self) -> Result<String, String> {
+        if let Some(proxy) = self
+            .env
+            .get("NAMECHEAP_PROXY_URL")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+        {
+            return validate_proxy_url(proxy);
         }
         if self.sandbox() {
-            "https://api.sandbox.namecheap.com/xml.response".to_string()
+            Ok("https://api.sandbox.namecheap.com/xml.response".to_string())
         } else {
-            "https://api.namecheap.com/xml.response".to_string()
+            Ok("https://api.namecheap.com/xml.response".to_string())
         }
     }
 
@@ -292,7 +296,10 @@ impl NamecheapClient {
         ];
         params.extend(extra_params.iter().cloned());
 
-        let mut headers = vec![("Accept".to_string(), "application/xml, text/xml".to_string())];
+        let mut headers = vec![(
+            "Accept".to_string(),
+            "application/xml, text/xml".to_string(),
+        )];
         if let Some(token) = self
             .env
             .get("NAMECHEAP_PROXY_TOKEN")
@@ -302,7 +309,7 @@ impl NamecheapClient {
             headers.push(("Authorization".to_string(), format!("Bearer {token}")));
         }
 
-        let url = self.endpoint();
+        let url = self.endpoint()?;
         let method = if post { "POST" } else { "GET" };
         let res = self
             .transport
@@ -389,7 +396,10 @@ pub fn child_text(node: Node<'_, '_>, name: &str) -> Option<String> {
 pub fn node_to_json(node: Node<'_, '_>) -> Value {
     let mut map = Map::new();
     for attr in node.attributes() {
-        map.insert(attr.name().to_string(), Value::String(attr.value().to_string()));
+        map.insert(
+            attr.name().to_string(),
+            Value::String(attr.value().to_string()),
+        );
     }
     for child in node.children().filter(|c| c.is_element()) {
         let key = child.tag_name().name().to_string();
@@ -420,4 +430,95 @@ pub fn node_to_json(node: Node<'_, '_>) -> Value {
         map.insert("_text".to_string(), Value::String(text.to_string()));
     }
     Value::Object(map)
+}
+
+/// Validates `NAMECHEAP_PROXY_URL`: requires `https://`, except loopback hosts
+/// (`localhost`, `127.0.0.1`, `::1`, or other loopback IPs) where `http://` is allowed.
+pub fn validate_proxy_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(format!("Invalid NAMECHEAP_PROXY_URL \"{trimmed}\"."));
+    }
+
+    let (is_https, rest) = if trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("https://") {
+        (true, &trimmed[8..])
+    } else if trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("http://") {
+        (false, &trimmed[7..])
+    } else {
+        return Err(format!(
+            "Invalid NAMECHEAP_PROXY_URL \"{trimmed}\": must use https:// (http:// is allowed only for loopback hosts)."
+        ));
+    };
+
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let hostport = authority
+        .rsplit_once('@')
+        .map(|(_, hp)| hp)
+        .unwrap_or(authority);
+    if hostport.is_empty() {
+        return Err(format!(
+            "Invalid NAMECHEAP_PROXY_URL \"{trimmed}\": missing host."
+        ));
+    }
+
+    let host = if let Some(inner) = hostport.strip_prefix('[') {
+        let Some(end) = inner.find(']') else {
+            return Err(format!(
+                "Invalid NAMECHEAP_PROXY_URL \"{trimmed}\": malformed IPv6 host."
+            ));
+        };
+        &inner[..end]
+    } else {
+        hostport.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        return Err(format!(
+            "Invalid NAMECHEAP_PROXY_URL \"{trimmed}\": missing host."
+        ));
+    }
+
+    if !is_https {
+        let is_loopback = host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .map(|ip| ip.is_loopback())
+                .unwrap_or(false);
+        if !is_loopback {
+            return Err(
+                "NAMECHEAP_PROXY_URL must use https:// (http:// is allowed only for loopback hosts localhost, 127.0.0.1, or ::1)."
+                    .to_string(),
+            );
+        }
+    }
+
+    Ok(trimmed.trim_end_matches('/').to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_proxy_url_enforces_https_except_loopback() {
+        assert_eq!(
+            validate_proxy_url("https://proxy.example.net/namecheap/").unwrap(),
+            "https://proxy.example.net/namecheap"
+        );
+        assert_eq!(
+            validate_proxy_url("http://localhost:8080/namecheap").unwrap(),
+            "http://localhost:8080/namecheap"
+        );
+        assert_eq!(
+            validate_proxy_url("http://127.0.0.1:8080/namecheap").unwrap(),
+            "http://127.0.0.1:8080/namecheap"
+        );
+        assert_eq!(
+            validate_proxy_url("http://[::1]:8080/namecheap").unwrap(),
+            "http://[::1]:8080/namecheap"
+        );
+        assert!(validate_proxy_url("http://proxy.example.net/namecheap").is_err());
+        assert!(validate_proxy_url("http://10.0.0.5:8080/namecheap").is_err());
+        assert!(validate_proxy_url("ftp://proxy.example.net/namecheap").is_err());
+        assert!(validate_proxy_url("http://").is_err());
+    }
 }

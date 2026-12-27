@@ -7,6 +7,7 @@ pub enum Command {
         host: Option<String>,
         port: Option<u16>,
         api_key: Option<String>,
+        allow_unauthenticated: bool,
     },
     ListTools,
     Call {
@@ -37,6 +38,7 @@ pub fn usage_text() -> &'static str {
         "    --host <HOST>                       Bind host (env: NAMECHEAP_MCP_HOST, default: 127.0.0.1)\n",
         "    --port <PORT>                       Bind port (env: NAMECHEAP_MCP_PORT, default: 8080)\n",
         "    --api-key <KEY>                     Require Bearer / X-API-Key auth (env: NAMECHEAP_MCP_API_KEY, MCP_API_KEY)\n",
+        "    --allow-unauthenticated             Allow non-loopback bind without API key (env: MCP_ALLOW_UNAUTHENTICATED=1)\n",
         "  list-tools                            Print available MCP tools as JSON\n",
         "  call <TOOL> [--args '<JSON>']         Invoke a tool directly from the CLI\n",
         "  cli [call] <TOOL> [--args '<JSON>']   Alias for direct CLI invocation (also supports `cli list-tools`)\n",
@@ -136,6 +138,7 @@ where
             let mut host: Option<String> = None;
             let mut port: Option<u16> = None;
             let mut api_key: Option<String> = None;
+            let mut allow_unauthenticated = false;
             let mut j = 0;
             while j < sub_args.len() {
                 let a = sub_args[j].as_str();
@@ -158,6 +161,8 @@ where
                     api_key = Some(take_flag_value(sub_args, &mut j, "--api-key", None)?);
                 } else if let Some(v) = a.strip_prefix("--api-key=") {
                     api_key = Some(take_flag_value(sub_args, &mut j, "--api-key", Some(v))?);
+                } else if a == "--allow-unauthenticated" {
+                    allow_unauthenticated = true;
                 } else {
                     return Err(format!("Unknown serve argument: '{a}'"));
                 }
@@ -167,6 +172,7 @@ where
                 host,
                 port,
                 api_key,
+                allow_unauthenticated,
             }
         }
         "call" => parse_call_args(sub_args)?,
@@ -271,6 +277,7 @@ mod tests {
                 host: Some("0.0.0.0".into()),
                 port: Some(9000),
                 api_key: Some("tok".into()),
+                allow_unauthenticated: false,
             }
         );
         assert_eq!(parsed.proxy.as_deref(), Some("http://127.0.0.1:8080"));
@@ -288,8 +295,7 @@ mod tests {
             }
         );
 
-        let cli_call =
-            parse_args(["cli", "call", "dns", "--args={\"action\":\"get\"}"]).unwrap();
+        let cli_call = parse_args(["cli", "call", "dns", "--args={\"action\":\"get\"}"]).unwrap();
         assert_eq!(
             cli_call.command,
             Command::Call {
