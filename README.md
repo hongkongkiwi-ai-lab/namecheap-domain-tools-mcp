@@ -1,6 +1,19 @@
-# namecheap-domain-tools-mcp
+![Domains  /  MCP · DNS and domains](.github/readme.svg)
 
-Fast Rust `stdio` MCP server for Namecheap's XML API with granular read-only / write / paid-action separation, feature filtering, DNS security auditing, automatic DNS zone backups, dry-run diffs, and full domain/SSL/WhoisGuard/transfer management.
+# Namecheap Domain Tools
+
+**Let an agent inspect Namecheap domains and DNS records. Choose separately whether it can edit records or make purchases.**
+
+[Permissions](#mode-presets--paidfree-separation) · [Credentials](#credentials--networking) · [Run](#hosting-modes--cli-usage) · [Guardrails](#security-guardrails)
+
+The default mode allows free writes. For a domain review, start in read-only mode and check the tools your client will see.
+
+```sh
+export NAMECHEAP_MODE=read-only
+namecheap-domain-tools-mcp list-tools
+```
+
+The Rust server applies the same policy to discovery and execution against the Namecheap XML API.
 
 ## Tools
 
