@@ -1,0 +1,18 @@
+name = "namecheap-domain-tools-mcp"
+main = "src/index.js"
+compatibility_date = "2026-03-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+NAMECHEAP_SANDBOX = "false"
+
+# Optional secrets (set via `wrangler secret put <NAME>`):
+# MCP_TOKEN             - Optional Bearer token required on POST /mcp
+# NAMECHEAP_API_USER    - Namecheap API username
+# NAMECHEAP_API_KEY     - Namecheap API key
+# NAMECHEAP_USERNAME    - Namecheap account username (defaults to NAMECHEAP_API_USER)
+# NAMECHEAP_CLIENT_IP   - Allowlisted IPv4 address for Namecheap API calls
+# NAMECHEAP_PROXY_URL   - Optional static-IP egress proxy URL forwarding Namecheap API calls
+# NAMECHEAP_PROXY_TOKEN - Optional Bearer token sent to NAMECHEAP_PROXY_URL
+# NAMECHEAP_MODE        - Optional policy mode: read-only | safe | full | paid
